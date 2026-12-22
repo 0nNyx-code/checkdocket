@@ -37,3 +37,10 @@ found 0 vulnerabilities
 ["P13 --config-outside-repo", 2, "Error: The config file must be inside the repository.\n"]
 ["P14 repo-on-absolute-PATH", 3, "ERROR", null]
 ["P15 nested-repo-root", 2, "und: /workspace/hermes/profiles/saragozax/cache/scratch/probe-cxcexey8/nested/.checkdocket.yml (run \"checkdocket init\")\n"]
+
+## Phase 2 (process-tree cleanup, passEnv, handoff docs)
+## npm test (Node 26.15.1): 54/54 pass; clean clones v22.24.0/v24.24.0/v26.15.1: 54/54 each
+## adversarial probe post-fix:
+["P7 orphan-after-timeout", 1, ""]
+["P10 short-passEnv-value", 0, "ab\n"]
+["P14 repo-on-absolute-PATH", 3, "ERROR", null]
