@@ -24,6 +24,7 @@ Check status: `PASS`, `FAIL`, `TIMEOUT`, `BLOCKED`, `SKIPPED`, `ERROR`.
 | `policy.sensitive-path` | `fail` or `warning` (`onSensitive`) |
 | `policy.config-changed` | `warning` |
 | `subject.hidden-paths` | `incomplete` |
+| `subject.local-exclude` | `warning` |
 | `subject.changed-during-run` | `incomplete` |
 | `subject.recheck-failed` | `error` |
 | `run.interrupted` | `incomplete` |

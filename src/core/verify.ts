@@ -5,7 +5,14 @@ import { dirname, join, relative, resolve } from "node:path";
 import { runChecks } from "../checks/schedule.js";
 import { parseConfig } from "../config/load.js";
 import type { Config } from "../config/types.js";
-import { fileAtCommit, repositoryIdentity, repositoryRoot, resolveRange, snapshot } from "../git/inspect.js";
+import {
+  fileAtCommit,
+  localExcludeActive,
+  repositoryIdentity,
+  repositoryRoot,
+  resolveRange,
+  snapshot,
+} from "../git/inspect.js";
 import { evaluatePolicy } from "../policy/evaluate.js";
 import type { Finding, Receipt } from "../receipts/types.js";
 import { assertValidReceipt } from "../receipts/validate.js";
@@ -107,6 +114,14 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
           ? "This change edits the configuration; the merge-base version was used instead."
           : "The configuration differs from the merge base: this change defines its own checks. Review it, or use --config-from base.",
       path: configRel,
+    });
+  }
+  if (await localExcludeActive(root)) {
+    findings.push({
+      ruleId: "subject.local-exclude",
+      severity: "warning",
+      message:
+        "A local .git/info/exclude file has rules; untracked files it excludes are not part of the verified change.",
     });
   }
   if (before.hiddenPaths.length > 0) {

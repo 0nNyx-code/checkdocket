@@ -33,7 +33,7 @@ const isExecutableFile = (path: string) => {
 
 type Resolved = { path: string } | { status: CheckStatus; reason: string };
 
-/** Relative PATH entries are dropped so a file in the repository cannot shadow a bare command name. */
+/** Relative PATH entries and entries inside the repository are skipped, so repository files cannot shadow a bare command name. */
 export function resolveExecutable(root: string, cwd: string, name: string, pathEnv: string): Resolved {
   if (name.includes("/")) {
     const path = resolve(cwd, name);
@@ -44,7 +44,15 @@ export function resolveExecutable(root: string, cwd: string, name: string, pathE
     return { path };
   }
   for (const dir of pathEnv.split(delimiter)) {
-    if (isAbsolute(dir) && isExecutableFile(join(dir, name))) return { path: join(dir, name) };
+    if (!isAbsolute(dir)) continue;
+    let real: string;
+    try {
+      real = realpathSync(dir);
+    } catch {
+      continue;
+    }
+    if (isInside(root, real)) continue; // a directory of the repository must not shadow a command
+    if (isExecutableFile(join(dir, name))) return { path: join(dir, name) };
   }
   return { status: "ERROR", reason: `executable not found on PATH: ${name}` };
 }
@@ -119,6 +127,8 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
     const exe = resolveExecutable(root, cwd.path, check.executable, env.PATH);
     if ("status" in exe) return stop(exe.status, exe.reason);
 
+    // Values shorter than 6 characters are deliberately not redacted: they would match ordinary
+    // output everywhere. This is a documented limitation (README, docs/threat-model.md).
     const secrets = check.passEnv
       .filter((k) => !["PATH", "HOME", "TMPDIR"].includes(k))
       .map((k) => process.env[k] ?? "")

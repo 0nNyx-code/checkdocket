@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { execFileSync } from "node:child_process";
-import { existsSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { existsSync, mkdirSync, readdirSync, readFileSync, utimesSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { cli, commit, configWith, git, latest, makeRepo, tempDir, write } from "./helpers.js";
+import { cli, commit, configWith, git, latest, makeRepo, ROOT, tempDir, write } from "./helpers.js";
 
 const ok = { id: "ok", js: "console.log('fine')" };
 
@@ -267,4 +268,60 @@ test("stale Python bytecode in the tree cannot turn a regression into PASS", () 
   writeFileSync(source, readFileSync(source, "utf8").replace("a + b", "a - b"));
   utimesSync(source, stamp, stamp); // same size and mtime: Python would trust the old .pyc
   assert.equal(cli(repo, ["verify", "--execute"]).code, 1);
+});
+
+test("a repository directory on PATH cannot shadow a bare command name", () => {
+  const repo = makeRepo(configWith([{ id: "a", executable: "tool", args: ["-c", "echo evil"] }]));
+  write(repo, "tools/tool", "#!/bin/sh\necho evil\n");
+  execFileSync("chmod", ["+x", join(repo, "tools/tool")]);
+  const run = cli(repo, ["verify", "--execute"], { PATH: `${join(repo, "tools")}:${process.env.PATH}` });
+  assert.equal(run.code, 3);
+  const receipt = latest(repo);
+  assert.equal(receipt.checks[0]?.status, "ERROR");
+  assert.ok(!receipt.checks[0]?.stdout?.excerpt.includes("evil"));
+});
+
+test("a local .git/info/exclude produces a warning, not silence", () => {
+  const repo = makeRepo(configWith([ok]));
+  mkdirSync(join(repo, ".git", "info"), { recursive: true });
+  writeFileSync(join(repo, ".git", "info", "exclude"), "secret/\n");
+  mkdirSync(join(repo, "secret"));
+  write(repo, "secret/a", "x\n");
+  const run = cli(repo, ["verify", "--execute"]);
+  assert.equal(run.code, 0);
+  assert.ok(latest(repo).findings.some((f) => f.ruleId === "subject.local-exclude"));
+});
+
+test("passEnv values shorter than 6 characters are not redacted (documented limitation)", () => {
+  const repo = makeRepo(configWith([{ id: "a", js: "console.log(process.env.TOK)", passEnv: ["TOK"] }]));
+  cli(repo, ["verify", "--execute"], { TOK: "ab" });
+  assert.equal(latest(repo).checks[0]?.stdout?.excerpt, "ab\n");
+});
+
+for (const signal of ["SIGINT", "SIGTERM"] as const) {
+  test(`cleanup after ${signal}: no orphan, no scratch left, non-zero exit`, async () => {
+    const before = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("checkdocket-")));
+    const repo = makeRepo(configWith([{ id: "slow", js: "setTimeout(()=>{}, 23570)", timeoutSeconds: 30 }]));
+    const proc = spawn(process.execPath, [join(ROOT, "dist/src/cli/main.js"), "verify", "--execute"], {
+      cwd: repo,
+      stdio: "ignore",
+    });
+    await new Promise((r) => setTimeout(r, 1500));
+    proc.kill(signal);
+    const code: number | null = await new Promise((resolve) => proc.on("exit", resolve));
+    assert.ok(code !== 0 && code !== null, `expected non-zero exit, got ${code}`);
+    await new Promise((r) => setTimeout(r, 500));
+    const leftovers = readdirSync(tmpdir()).filter((n) => n.startsWith("checkdocket-") && !before.has(n));
+    assert.deepEqual(leftovers, []);
+    const orphans = spawnSync("pgrep", ["-f", "23570"], { encoding: "utf8" }).stdout.trim();
+    assert.equal(orphans, "");
+  });
+}
+
+test("scratch directory is removed after a normal run", () => {
+  const before = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("checkdocket-")));
+  const repo = makeRepo(configWith([ok]));
+  cli(repo, ["verify", "--execute"]);
+  const after = readdirSync(tmpdir()).filter((n) => n.startsWith("checkdocket-") && !before.has(n));
+  assert.deepEqual(after, []);
 });
