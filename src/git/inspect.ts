@@ -1,6 +1,6 @@
 import { execFile } from "node:child_process";
 import { createHash } from "node:crypto";
-import { createReadStream, lstatSync, readlinkSync } from "node:fs";
+import { createReadStream, lstatSync, readFileSync, readlinkSync } from "node:fs";
 import { basename, join } from "node:path";
 import { promisify } from "node:util";
 import type { ChangedFile } from "../receipts/types.js";
@@ -158,6 +158,19 @@ export async function snapshot(root: string, mergeBase: string): Promise<Snapsho
 
 export async function fileAtCommit(root: string, commit: string, path: string): Promise<string | null> {
   return git(root, ["cat-file", "blob", `${commit}:${path}`]).catch(() => null);
+}
+
+/** True when a local exclude file exists with at least one active rule. */
+export async function localExcludeActive(root: string): Promise<boolean> {
+  const path = (await tryGit(root, ["rev-parse", "--git-path", "info/exclude"])) ?? null;
+  if (!path) return false;
+  try {
+    return readFileSync(path, "utf8")
+      .split("\n")
+      .some((line) => line.trim() !== "" && !line.trim().startsWith("#"));
+  } catch {
+    return false;
+  }
 }
 
 export async function repositoryIdentity(root: string): Promise<string> {
