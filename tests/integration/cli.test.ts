@@ -293,7 +293,11 @@ test("a local .git/info/exclude produces a warning, not silence", () => {
 });
 
 test("passEnv short values: bare output stays (documented), assignments are redacted", () => {
-  const repo = makeRepo(configWith([{ id: "a", js: "console.log(process.env.TOK); console.log('TOK=' + process.env.TOK)", passEnv: ["TOK"] }]));
+  const repo = makeRepo(
+    configWith([
+      { id: "a", js: "console.log(process.env.TOK); console.log('TOK=' + process.env.TOK)", passEnv: ["TOK"] },
+    ]),
+  );
   cli(repo, ["verify", "--execute"], { TOK: "ab" });
   const excerpt = latest(repo).checks[0]?.stdout?.excerpt ?? "";
   assert.match(excerpt, /^ab/); // bare short value: cannot be matched without false positives
@@ -310,7 +314,10 @@ test("a detached grandchild is killed after a timeout (Linux process-tree tracki
 test("a detached grandchild is killed on SIGTERM (Linux process-tree tracking)", async () => {
   const js = `require('child_process').spawn('sleep', ['42.42'], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 42420)`;
   const repo = makeRepo(configWith([{ id: "d", js, timeoutSeconds: 60 }]));
-  const proc = spawn(process.execPath, [join(ROOT, "dist/src/cli/main.js"), "verify", "--execute"], { cwd: repo, stdio: "ignore" });
+  const proc = spawn(process.execPath, [join(ROOT, "dist/src/cli/main.js"), "verify", "--execute"], {
+    cwd: repo,
+    stdio: "ignore",
+  });
   await new Promise((r) => setTimeout(r, 1500));
   proc.kill("SIGTERM");
   await new Promise((resolve) => proc.on("exit", resolve));
