@@ -1,0 +1,39 @@
+# Test log 2026-12-22 (generated output, verbatim summaries)
+
+## npm run check (Node 26.15.1, repo)
+[0m[34mChecked 30 files in 26[0m[0m[2m[34mms[0m[0m[34m.[0m[0m[34m No fixes applied.[0m
+✔ invalid config: useful error, exit 2, nothing executed (330.648599ms)
+✔ usage errors exit 2 (664.560499ms)
+ℹ tests 52
+ℹ pass 52
+ℹ fail 0
+ℹ skipped 0
+
+## clean clone, official Node 22.24.0 (checksum-verified tarball)
+# tests 52 / # pass 52 / # fail 0
+
+## clean clone, official Node 24.24.0
+tests 52 / pass 52 / fail 0
+
+## clean clone, Node 26.15.1
+tests 52 / pass 52 / fail 0
+
+## npm audit
+found 0 vulnerabilities
+
+## adversarial probe (tests/adversarial/probe.py), post-fix
+["P1 lexical-traversal-legal-target", 2, "", "Error: .checkdocket.yml: verification.checks.0.workingDirectory: must be a relative path inside the repository\n"]
+["P2 relative-exe-symlink-outside", 4, "BLOCKED", "relative executable resolves outside the repository"]
+["P3 hooks-run-on-normal-commit", true]
+["P4 info-exclude-hides-untracked", 0, []]
+["P5 token-after-truncation", false, "[REDACTED]", "[REDACTED]"]
+["P6 SIGINT", 3, ""]
+["P7 orphan-after-timeout", 1, "820\n821"]
+["P8 base=HEAD dirty", 0, [{"path": "README.md", "status": "modified"}], "PASS"]
+["P9 env-keys-seen", 0, false, "HOME,LC_CTYPE,PATH,PYTHONPYCACHEPREFIX,TMPDIR\n"]
+["P10 short-passEnv-value", 0, "ab\n"]
+["P11 forged-verdict-rejected", 2, "Error: Receipt is inconsistent: verdict is FAIL but its evidence implies PASS\n"]
+["P12 skip-optional", 3, "INCOMPLETE"]
+["P13 --config-outside-repo", 2, "Error: The config file must be inside the repository.\n"]
+["P14 repo-on-absolute-PATH", 3, "ERROR", null]
+["P15 nested-repo-root", 2, "und: /workspace/hermes/profiles/saragozax/cache/scratch/probe-cxcexey8/nested/.checkdocket.yml (run \"checkdocket init\")\n"]
