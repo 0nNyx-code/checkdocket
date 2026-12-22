@@ -37,4 +37,11 @@ Recommendation before any public launch: try agent-countercheck and ProofRun on 
 
 ## Internal name: `checkdocket`
 
-On 2026-12-22 there were no GitHub repositories matching it in their name, no npm or PyPI package, no GitHub user, and `checkdocket.dev`/`.com` did not resolve. That does not clear it legally. Rejected candidates with existing uses: `changewitness`, `diffwitness`, `verislip`, `proofslip`, `receiptrun`, `diffdocket`. Nothing was registered.
+Re-verified 2026-12-22 (pre-release phase): GitHub repository-name search returns 0 results; no
+GitHub user or org `checkdocket`; npm and PyPI return 404 (name free); `checkdocket.dev`,
+`.com`, `.io`, `.org` have no DNS records, and Verisign RDAP reports `checkdocket.com` unregistered;
+web search surfaces only generic "docket" (court) results, no product collisions. Trademark
+databases (USPTO TESS, EUIPO, WIPO Global Brand DB) require interactive search and were not queried
+programmatically — a manual search is a prerequisite before any public launch. That does not clear
+the name legally. Rejected candidates with existing uses: `changewitness`, `diffwitness`,
+`verislip`, `proofslip`, `receiptrun`, `diffdocket`. Nothing was registered.

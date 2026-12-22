@@ -292,10 +292,30 @@ test("a local .git/info/exclude produces a warning, not silence", () => {
   assert.ok(latest(repo).findings.some((f) => f.ruleId === "subject.local-exclude"));
 });
 
-test("passEnv values shorter than 6 characters are not redacted (documented limitation)", () => {
-  const repo = makeRepo(configWith([{ id: "a", js: "console.log(process.env.TOK)", passEnv: ["TOK"] }]));
+test("passEnv short values: bare output stays (documented), assignments are redacted", () => {
+  const repo = makeRepo(configWith([{ id: "a", js: "console.log(process.env.TOK); console.log('TOK=' + process.env.TOK)", passEnv: ["TOK"] }]));
   cli(repo, ["verify", "--execute"], { TOK: "ab" });
-  assert.equal(latest(repo).checks[0]?.stdout?.excerpt, "ab\n");
+  const excerpt = latest(repo).checks[0]?.stdout?.excerpt ?? "";
+  assert.match(excerpt, /^ab/); // bare short value: cannot be matched without false positives
+  assert.match(excerpt, /TOK=\[REDACTED\]/); // but the assignment context is redacted
+});
+
+test("a detached grandchild is killed after a timeout (Linux process-tree tracking)", () => {
+  const js = `require('child_process').spawn('sleep', ['41.41'], { detached: true, stdio: 'ignore' }); setInterval(() => {}, 100)`;
+  const repo = makeRepo(configWith([{ id: "d", js, timeoutSeconds: 1 }]));
+  assert.equal(cli(repo, ["verify", "--execute"]).code, 1);
+  assert.equal(spawnSync("pgrep", ["-f", "41.41"], { encoding: "utf8" }).stdout.trim(), "");
+});
+
+test("a detached grandchild is killed on SIGTERM (Linux process-tree tracking)", async () => {
+  const js = `require('child_process').spawn('sleep', ['42.42'], { detached: true, stdio: 'ignore' }); setTimeout(() => {}, 42420)`;
+  const repo = makeRepo(configWith([{ id: "d", js, timeoutSeconds: 60 }]));
+  const proc = spawn(process.execPath, [join(ROOT, "dist/src/cli/main.js"), "verify", "--execute"], { cwd: repo, stdio: "ignore" });
+  await new Promise((r) => setTimeout(r, 1500));
+  proc.kill("SIGTERM");
+  await new Promise((resolve) => proc.on("exit", resolve));
+  await new Promise((r) => setTimeout(r, 500));
+  assert.equal(spawnSync("pgrep", ["-f", "42.42"], { encoding: "utf8" }).stdout.trim(), "");
 });
 
 for (const signal of ["SIGINT", "SIGTERM"] as const) {

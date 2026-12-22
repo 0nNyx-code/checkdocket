@@ -14,7 +14,9 @@ const TOKEN_PATTERNS: RegExp[] = [
  * Best-effort, pattern-based redaction. It cannot recognise every secret, and it
  * cannot recognise transformed ones (base64, split across lines, and so on).
  */
-export function redact(text: string, extraValues: readonly string[] = []): string {
+const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+export function redact(text: string, extraValues: readonly string[] = [], extraKeys: readonly string[] = []): string {
   let out = text;
   // Longest first, so a value that contains another is removed whole.
   for (const value of [...extraValues].sort((a, b) => b.length - a.length)) {
@@ -29,5 +31,15 @@ export function redact(text: string, extraValues: readonly string[] = []): strin
     /((?:api[_-]?key|access[_-]?key|secret|token|password|passwd)[A-Za-z0-9_]*["']?\s*[=:]\s*["']?)(?!\[REDACTED\])[^\s"',;]{6,}/gi,
     `$1${MARK}`,
   );
+  // Variable names the config explicitly passes through are secret by declaration:
+  // redact their assignments at any value length (a bare short value cannot be matched
+  // without masking ordinary output; that residual case is documented).
+  if (extraKeys.length > 0) {
+    const keys = extraKeys.map(escapeRe).join("|");
+    out = out.replace(
+      new RegExp(`((?:${keys})[A-Za-z0-9_]*["']?\\s*[=:]\\s*["']?)(?!\\[REDACTED\\])[^\\s"',;]{1,}`, "gi"),
+      `$1${MARK}`,
+    );
+  }
   return out;
 }

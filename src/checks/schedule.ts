@@ -144,6 +144,7 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
       maxOutputBytes: verification.maxOutputBytes,
       retainFullLogs: verification.retainFullLogs,
       secrets,
+      secretKeys: check.passEnv,
       clean,
       signal: options.signal,
     });
