@@ -118,10 +118,10 @@ The receipt format is described in [docs/receipt-format.md](docs/receipt-format.
 - Redaction is pattern-based and can miss secrets.
 - Git-ignored files and submodule contents are not hashed.
 - A file changed and then restored during the run is not noticed.
-- A process that deliberately leaves its process group can survive a timeout.
+- Process cleanup: on Linux, descendants (including ones that create their own session) are tracked via `/proc` and killed on timeout or signal; sampling races exist, and on non-Linux only the process group is killed. See [docs/trust-boundary.md](docs/trust-boundary.md).
 - No GitHub Action or agent adapters yet: see [ROADMAP.md](ROADMAP.md).
 
-Details: [docs/threat-model.md](docs/threat-model.md).
+Details: [docs/threat-model.md](docs/threat-model.md) and [docs/trust-boundary.md](docs/trust-boundary.md). Reviewers: start with [docs/reviewer-handoff.md](docs/reviewer-handoff.md).
 
 ## License
 

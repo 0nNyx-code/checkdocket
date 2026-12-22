@@ -2,6 +2,7 @@ import { spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import type { StreamEvidence } from "../receipts/types.js";
 import { redact } from "../utils/redact.js";
+import { ProcessTreeTracker } from "./processTree.js";
 
 /** Extra bytes kept around each cut so a secret straddling it can still be recognised. */
 const MARGIN = 4096;
@@ -68,6 +69,7 @@ export interface ExecRequest {
   maxOutputBytes: number;
   retainFullLogs: boolean;
   secrets: string[];
+  secretKeys?: string[];
   clean?: (s: string) => string;
   signal?: AbortSignal;
 }
@@ -90,7 +92,7 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
   const started = performance.now();
   const out = new Capture(request.maxOutputBytes, request.retainFullLogs);
   const err = new Capture(request.maxOutputBytes, request.retainFullLogs);
-  const clean = (s: string) => (request.clean ?? ((x) => x))(redact(s, request.secrets));
+  const clean = (s: string) => (request.clean ?? ((x) => x))(redact(s, request.secrets, request.secretKeys ?? []));
 
   return new Promise((resolve) => {
     let timedOut = false;
@@ -106,6 +108,8 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
       clearTimeout(killTimer);
       clearTimeout(drainTimer);
       request.signal?.removeEventListener("abort", onAbort);
+      tracker.stop();
+      tracker.killAll();
       resolve({
         exitCode,
         signal,
@@ -120,6 +124,8 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
       });
     };
 
+    // Catches descendants that leave the process group (setsid); see processTree.ts for races.
+    const tracker = new ProcessTreeTracker(-1);
     let child: ReturnType<typeof spawn>;
     const killGroup = (signal: NodeJS.Signals) => {
       if (child.pid === undefined) return;
@@ -157,6 +163,8 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
     }, request.timeoutMs);
     request.signal?.addEventListener("abort", onAbort, { once: true });
 
+    tracker.setRoot(child.pid);
+    tracker.start();
     child.stdout?.on("data", (c: Buffer) => out.add(c));
     child.stderr?.on("data", (c: Buffer) => err.add(c));
     child.on("error", (error) => finish(null, null, error.message));

@@ -8,5 +8,10 @@ Nothing here is implemented. Order follows user need, not ambition.
 4. Signed or externally anchored receipts.
 5. Baseline-versus-candidate comparison of check results.
 6. A compact failure packet for agents.
-7. Isolation stronger than a process group (needs a real design).
+7. Isolation stronger than process cleanup. Research done 2026-12-22 on the development server:
+   user namespaces are not permitted in this container (`unshare --user` -> EPERM), no writable
+   cgroup v2 tree, bubblewrap not installed. Options to evaluate next, in order of honesty:
+   (a) run checks under `bwrap`/`podman` when available and detectable, (b) cgroup v2 delegation
+   on hosts that allow it, (c) `PR_SET_PDEATHSIG` via a small launcher for the verifier-death case.
+   None is implemented; until one is, docs/trust-boundary.md is the complete truth.
 8. macOS testing.

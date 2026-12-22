@@ -47,3 +47,17 @@ NODEBIN=$(command -v node) python3 tests/adversarial/probe.py
 # full suites
 npm run check
 ```
+
+## Phase 2 (pre-release review prep, 2026-12-22)
+
+| # | Item | Outcome |
+| --- | --- | --- |
+| Detached descendants (old P7) | Was: documented limitation. Now: Linux `/proc` descendant tracker (100 ms samples, starttime-guarded kills) on top of the process-group kill | Fixed for the common case on Linux; sampling races and non-Linux remain, documented in docs/trust-boundary.md. Regression tests: "detached grandchild ... after a timeout" and "... on SIGTERM" |
+| passEnv short values (old P10) | Was: values <6 chars never redacted. Now: variable names declared in `passEnv` are redacted in assignment contexts (`TOK=...`, `"TOK": ...`) at any value length; bare short values still cannot be matched without false positives | Improved; residual documented; test pins both halves |
+| Trust boundary | New docs/trust-boundary.md: exactly what `--execute` enforces and what it does not | Documentation |
+| Unsigned receipts | Already in receipt-format.md, README, limitations list; reviewer-handoff.md repeats it as expected property 8 | Verified present |
+| Isolation research | `unshare --user` EPERM in this container; no writable cgroup v2; no bubblewrap. Recorded in ROADMAP.md item 8 | Research only, nothing installed |
+| Reviewer handoff | New docs/reviewer-handoff.md | Documentation |
+
+Test count after phase 2: 54 (was 52). Clean-clone re-runs on Node 22/24/26 repeated after these
+changes; see docs/test-log-2026-12-22.txt (appended below after the run).
