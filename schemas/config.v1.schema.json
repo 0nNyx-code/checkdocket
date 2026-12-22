@@ -1,0 +1,145 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "checkdocket configuration v1",
+  "type": "object",
+  "additionalProperties": false,
+  "properties": {
+    "schemaVersion": {
+      "const": 1
+    },
+    "project": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200
+        }
+      },
+      "required": ["name"]
+    },
+    "verification": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "defaultBase": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "default": "origin/main"
+        },
+        "maxRunSeconds": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 7200,
+          "default": 900
+        },
+        "maxOutputBytes": {
+          "type": "integer",
+          "minimum": 1024,
+          "maximum": 1048576,
+          "default": 200000
+        },
+        "retainFullLogs": {
+          "type": "boolean",
+          "default": false
+        },
+        "checks": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 50,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$"
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 200
+              },
+              "executable": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000
+              },
+              "args": {
+                "type": "array",
+                "maxItems": 200,
+                "items": {
+                  "type": "string",
+                  "maxLength": 4000
+                },
+                "default": []
+              },
+              "workingDirectory": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 1000,
+                "default": "."
+              },
+              "required": {
+                "type": "boolean",
+                "default": true
+              },
+              "timeoutSeconds": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 3600,
+                "default": 300
+              },
+              "passEnv": {
+                "type": "array",
+                "maxItems": 50,
+                "items": {
+                  "type": "string",
+                  "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
+                },
+                "default": []
+              }
+            },
+            "required": ["id", "name", "executable"]
+          }
+        }
+      },
+      "required": ["checks"]
+    },
+    "changePolicy": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "sensitivePathPatterns": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "default": ["**/.env", "**/.env.*", "**/*.pem", "**/*.key"]
+        },
+        "exceptions": {
+          "type": "array",
+          "maxItems": 200,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 300
+          },
+          "default": ["**/.env.example"]
+        },
+        "onSensitive": {
+          "enum": ["fail", "warn"],
+          "default": "fail"
+        }
+      },
+      "required": [],
+      "default": {}
+    }
+  },
+  "required": ["schemaVersion", "project", "verification"]
+}

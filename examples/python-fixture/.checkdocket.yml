@@ -1,0 +1,9 @@
+schemaVersion: 1
+project:
+  name: python-fixture
+verification:
+  checks:
+    - id: unit-tests
+      name: Unit tests
+      executable: python3
+      args: ["-m", "unittest", "-v"]
