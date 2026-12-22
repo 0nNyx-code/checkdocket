@@ -1,0 +1,174 @@
+import { spawn } from "node:child_process";
+import { createHash } from "node:crypto";
+import type { StreamEvidence } from "../receipts/types.js";
+import { redact } from "../utils/redact.js";
+
+/** Extra bytes kept around each cut so a secret straddling it can still be recognised. */
+const MARGIN = 4096;
+const FULL_LOG_LIMIT = 10 * 1024 * 1024;
+const KILL_GRACE_MS = 1000;
+
+class Capture {
+  private readonly hash = createHash("sha256");
+  private head: Buffer[] = [];
+  private headBytes = 0;
+  private tail = Buffer.alloc(0);
+  private full: Buffer[] = [];
+  private fullBytes = 0;
+  private total = 0;
+
+  constructor(
+    private readonly limit: number,
+    private readonly retainFull: boolean,
+  ) {}
+
+  add(chunk: Buffer): void {
+    this.hash.update(chunk);
+    this.total += chunk.length;
+    const size = this.limit + MARGIN;
+    if (this.headBytes < size) {
+      const part = Buffer.from(chunk.subarray(0, size - this.headBytes));
+      this.head.push(part);
+      this.headBytes += part.length;
+    }
+    this.tail = Buffer.concat([this.tail, chunk.subarray(-size)]).subarray(-size);
+    if (this.retainFull && this.fullBytes < FULL_LOG_LIMIT) {
+      const part = Buffer.from(chunk.subarray(0, FULL_LOG_LIMIT - this.fullBytes));
+      this.full.push(part);
+      this.fullBytes += part.length;
+    }
+  }
+
+  evidence(clean: (s: string) => string): StreamEvidence {
+    const sha256 = this.hash.digest("hex");
+    const head = clean(Buffer.concat(this.head).toString("utf8"));
+    if (this.total <= this.limit) return { excerpt: head, bytes: this.total, truncated: false, sha256 };
+
+    const half = Math.floor(this.limit / 2);
+    const complete = this.total <= this.limit + MARGIN; // head then holds the whole stream
+    const tail = complete ? head : clean(this.tail.toString("utf8"));
+    const headEnd = complete ? half : Math.max(0, Math.min(half, head.length - MARGIN));
+    const tailStart = complete ? tail.length - half : Math.max(MARGIN, tail.length - half);
+    const excerpt = `${head.slice(0, headEnd)}\n...[truncated: ${this.total} bytes total]...\n${tail.slice(Math.max(0, tailStart))}`;
+    return { excerpt, bytes: this.total, truncated: true, sha256 };
+  }
+
+  fullText(clean: (s: string) => string): string {
+    const cut = this.total > this.fullBytes ? "\n...[log cut at 10 MiB]...\n" : "";
+    return clean(Buffer.concat(this.full).toString("utf8")) + cut;
+  }
+}
+
+export interface ExecRequest {
+  executable: string;
+  args: string[];
+  cwd: string;
+  env: NodeJS.ProcessEnv;
+  timeoutMs: number;
+  maxOutputBytes: number;
+  retainFullLogs: boolean;
+  secrets: string[];
+  clean?: (s: string) => string;
+  signal?: AbortSignal;
+}
+
+export interface ExecResult {
+  exitCode: number | null;
+  signal: string | null;
+  timedOut: boolean;
+  interrupted: boolean;
+  spawnError: string | null;
+  durationMs: number;
+  stdout: StreamEvidence;
+  stderr: StreamEvidence;
+  fullStdout: string | null;
+  fullStderr: string | null;
+}
+
+/** Runs one program without a shell, in its own process group. This is NOT a sandbox. */
+export function execute(request: ExecRequest): Promise<ExecResult> {
+  const started = performance.now();
+  const out = new Capture(request.maxOutputBytes, request.retainFullLogs);
+  const err = new Capture(request.maxOutputBytes, request.retainFullLogs);
+  const clean = (s: string) => (request.clean ?? ((x) => x))(redact(s, request.secrets));
+
+  return new Promise((resolve) => {
+    let timedOut = false;
+    let interrupted = false;
+    let done = false;
+    let killTimer: NodeJS.Timeout | undefined;
+    let drainTimer: NodeJS.Timeout | undefined;
+
+    const finish = (exitCode: number | null, signal: string | null, spawnError: string | null) => {
+      if (done) return;
+      done = true;
+      clearTimeout(timer);
+      clearTimeout(killTimer);
+      clearTimeout(drainTimer);
+      request.signal?.removeEventListener("abort", onAbort);
+      resolve({
+        exitCode,
+        signal,
+        timedOut,
+        interrupted,
+        spawnError,
+        durationMs: Math.round(performance.now() - started),
+        fullStdout: request.retainFullLogs ? out.fullText(clean) : null,
+        fullStderr: request.retainFullLogs ? err.fullText(clean) : null,
+        stdout: out.evidence(clean),
+        stderr: err.evidence(clean),
+      });
+    };
+
+    let child: ReturnType<typeof spawn>;
+    const killGroup = (signal: NodeJS.Signals) => {
+      if (child.pid === undefined) return;
+      try {
+        process.kill(-child.pid, signal);
+      } catch {
+        // The group is already gone.
+      }
+    };
+    const terminate = () => {
+      killGroup("SIGTERM");
+      killTimer = setTimeout(() => killGroup("SIGKILL"), KILL_GRACE_MS);
+    };
+    const onAbort = () => {
+      interrupted = true;
+      terminate();
+    };
+    let timer: NodeJS.Timeout | undefined;
+
+    try {
+      child = spawn(request.executable, request.args, {
+        cwd: request.cwd,
+        env: request.env,
+        shell: false,
+        detached: true,
+        stdio: ["ignore", "pipe", "pipe"],
+      });
+    } catch (error) {
+      finish(null, null, (error as Error).message);
+      return;
+    }
+    timer = setTimeout(() => {
+      timedOut = true;
+      terminate();
+    }, request.timeoutMs);
+    request.signal?.addEventListener("abort", onAbort, { once: true });
+
+    child.stdout?.on("data", (c: Buffer) => out.add(c));
+    child.stderr?.on("data", (c: Buffer) => err.add(c));
+    child.on("error", (error) => finish(null, null, error.message));
+    child.on("exit", (code, signal) => {
+      killGroup("SIGKILL"); // reap anything the command left running in its group
+      // A descendant that left the group could hold the pipes open forever.
+      drainTimer = setTimeout(() => {
+        child.stdout?.destroy();
+        child.stderr?.destroy();
+        finish(code, signal, null);
+      }, KILL_GRACE_MS);
+    });
+    child.on("close", (code, signal) => finish(code, signal, null));
+  });
+}

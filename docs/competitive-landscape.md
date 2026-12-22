@@ -1,0 +1,40 @@
+# Competitive landscape
+
+Researched 2026-12-22 from public pages. This is a quick survey, not a market map or a legal trademark search. Descriptions summarise what each project says about itself; none was installed or tested.
+
+## The name "PatchProof" is taken in this category
+
+| Project | What it says it does | Difference from this project |
+| --- | --- | --- |
+| [patchproof.dev](https://patchproof.dev/) | Deterministic checks on your own runner, evidence-backed verdicts, redacted logs, `.patchproof.yml`; hosted control plane, source-only early access | Very close to the original brief |
+| [JayadityaVetsa/PatchProof](https://github.com/jayadityavetsa/patchproof) (npm, scoped) | Shows changed regression tests failing before a fix and passing after | Proves test value; we do not |
+| [patchproof on PyPI](https://pypi.org/project/patchproof/) | Offline risk rules over a diff, JSON/Markdown/SARIF | Analyses the diff; says it does not replace tests |
+| [taneemishere/patchproof](https://github.com/taneemishere/patchproof) | Gates and controller for agent repair loops | Drives repair; we only verify |
+| [nickharris808/patchproof](https://github.com/nickharris808/patchproof) | Solver-backed proof that a fix blocks a whole defect class | Formal methods, different problem |
+
+`npm` `patchproof`, PyPI `patchproof` and the GitHub user `patchproof` all exist. A UK company and other sites also use the name. So it was not used.
+
+## Close competitors under other names
+
+| Project | What it says it does |
+| --- | --- |
+| [ProofRun](https://github.com/yebiguo/ProofRun) | Local receipts of which checks ran against the current code; marks them stale after edits; tamper evidence |
+| [agent-countercheck](https://pypi.org/project/agent-countercheck/) | Re-runs checks taken from the base revision in a clean sandboxed copy; sealed receipt |
+| [trustbut](https://github.com/isAlmogK/trustbut) | Receipts checking whether an agent's change is actually proven; several languages |
+| [Proofrail](https://github.com/DrDeese/Proofrail) | Compares an agent's claims with a commit range and evidence |
+| [countersign-cli](https://pypi.org/project/countersign-cli/) | Scans for unfinished work, runs claims, hash-chained log, GitHub App |
+| [@agent-receipt/cli](https://www.npmjs.com/package/@agent-receipt/cli) | Records prompt, diff and risk flags per agent session |
+
+Seen in search results but not read: qedseal-cli, show-receipts, openshard, verieffect, diffdocket, PaititeResearch/diffwitness.
+
+## Is our wedge different?
+
+**Not materially, today.** Deterministic local checks plus a receipt is an established idea. agent-countercheck in particular offers sandboxing and base-revision policy, which is stronger anti-tampering than ours.
+
+What this implementation does carefully: a published strict receipt schema, explicit non-pass states, a change manifest covering committed, staged, unstaged and untracked files, and detection of the tree changing during a run. These are quality properties, not a moat.
+
+Recommendation before any public launch: try agent-countercheck and ProofRun on real repositories. Then either contribute to one, or pick a narrow wedge, for example a tool-neutral receipt format with a validator that others can emit, or baseline-versus-candidate check comparison.
+
+## Internal name: `checkdocket`
+
+On 2026-12-22 there were no GitHub repositories matching it in their name, no npm or PyPI package, no GitHub user, and `checkdocket.dev`/`.com` did not resolve. That does not clear it legally. Rejected candidates with existing uses: `changewitness`, `diffwitness`, `verislip`, `proofslip`, `receiptrun`, `diffdocket`. Nothing was registered.

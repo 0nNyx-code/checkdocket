@@ -1,0 +1,176 @@
+import { accessSync, constants, mkdtempSync, realpathSync, rmSync, statSync } from "node:fs";
+import { homedir, tmpdir } from "node:os";
+import { delimiter, isAbsolute, join, resolve } from "node:path";
+import type { CheckConfig, Config } from "../config/types.js";
+import { execute } from "../executor/run.js";
+import type { CheckResult, CheckStatus } from "../receipts/types.js";
+import { isInside } from "../utils/fs.js";
+import { redact } from "../utils/redact.js";
+
+export const ENV_ALLOWLIST = ["PATH", "LANG", "LC_ALL", "LC_CTYPE", "TZ", "TERM", "CI", "NO_COLOR"];
+
+export interface ScheduleOptions {
+  root: string;
+  config: Config;
+  execute: boolean;
+  skip: ReadonlySet<string>;
+  signal?: AbortSignal;
+}
+
+export interface ScheduledCheck {
+  result: CheckResult;
+  logs: { stream: "stdout" | "stderr"; text: string }[];
+}
+
+const isExecutableFile = (path: string) => {
+  try {
+    accessSync(path, constants.X_OK);
+    return statSync(path).isFile();
+  } catch {
+    return false;
+  }
+};
+
+type Resolved = { path: string } | { status: CheckStatus; reason: string };
+
+/** Relative PATH entries are dropped so a file in the repository cannot shadow a bare command name. */
+export function resolveExecutable(root: string, cwd: string, name: string, pathEnv: string): Resolved {
+  if (name.includes("/")) {
+    const path = resolve(cwd, name);
+    if (!isExecutableFile(path)) return { status: "ERROR", reason: `executable not found or not runnable: ${name}` };
+    if (!isAbsolute(name) && !isInside(root, realpathSync(path))) {
+      return { status: "BLOCKED", reason: "relative executable resolves outside the repository" };
+    }
+    return { path };
+  }
+  for (const dir of pathEnv.split(delimiter)) {
+    if (isAbsolute(dir) && isExecutableFile(join(dir, name))) return { path: join(dir, name) };
+  }
+  return { status: "ERROR", reason: `executable not found on PATH: ${name}` };
+}
+
+function resolveWorkingDirectory(root: string, dir: string): Resolved {
+  try {
+    const path = realpathSync(resolve(root, dir));
+    if (!isInside(root, path)) {
+      return { status: "BLOCKED", reason: "working directory resolves outside the repository (symlink?)" };
+    }
+    if (!statSync(path).isDirectory()) return { status: "ERROR", reason: "working directory is not a directory" };
+    return { path };
+  } catch {
+    return { status: "ERROR", reason: "working directory does not exist" };
+  }
+}
+
+export async function runChecks(options: ScheduleOptions): Promise<ScheduledCheck[]> {
+  const root = realpathSync(options.root);
+  const { verification } = options.config;
+  const deadline = Date.now() + verification.maxRunSeconds * 1000;
+  const scratch = options.execute ? mkdtempSync(join(tmpdir(), "checkdocket-")) : null;
+  const home = homedir();
+  const clean = (s: string) => {
+    // Longest path first: the scratch and repository paths may sit inside HOME.
+    let text = s.replaceAll(root, ".");
+    if (scratch) text = text.replaceAll(scratch, "<tmp>");
+    if (home.length > 1) text = text.replaceAll(home, "~");
+    // Terminal escapes and other control bytes do not belong in a receipt.
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: stripping them is the point
+    return text.replace(/\x1b\[[0-?]*[ -/]*[@-~]|[\x00-\x08\x0b-\x1f\x7f]/g, "");
+  };
+
+  const one = async (check: CheckConfig): Promise<ScheduledCheck> => {
+    const result: CheckResult = {
+      id: check.id,
+      name: check.name,
+      required: check.required,
+      status: "SKIPPED",
+      executable: clean(redact(check.executable)),
+      args: check.args.map((a) => clean(redact(a))),
+      workingDirectory: check.workingDirectory,
+      startedAt: null,
+      durationMs: 0,
+      exitCode: null,
+      signal: null,
+      stdout: null,
+      stderr: null,
+      reason: null,
+      logFiles: [],
+    };
+    const stop = (status: CheckStatus, reason: string) => ({ result: { ...result, status, reason }, logs: [] });
+
+    if (options.skip.has(check.id)) return stop("SKIPPED", "skipped on request (--skip)");
+    if (!options.execute || !scratch) return stop("SKIPPED", "execution not requested (no --execute)");
+    if (options.signal?.aborted) return stop("SKIPPED", "run was interrupted");
+    const remaining = deadline - Date.now();
+    if (remaining <= 0) return stop("SKIPPED", "run time budget (maxRunSeconds) exhausted");
+
+    const cwd = resolveWorkingDirectory(root, check.workingDirectory);
+    if ("status" in cwd) return stop(cwd.status, cwd.reason);
+
+    // A fresh pycache prefix stops Python from reusing stale bytecode left in the tree.
+    const env: NodeJS.ProcessEnv = { HOME: scratch, TMPDIR: scratch, PYTHONPYCACHEPREFIX: join(scratch, "pycache") };
+    for (const key of [...ENV_ALLOWLIST, ...check.passEnv]) {
+      if (process.env[key] !== undefined) env[key] = process.env[key];
+    }
+    env.PATH = (env.PATH ?? "")
+      .split(delimiter)
+      .filter((d) => isAbsolute(d))
+      .join(delimiter);
+    const exe = resolveExecutable(root, cwd.path, check.executable, env.PATH);
+    if ("status" in exe) return stop(exe.status, exe.reason);
+
+    const secrets = check.passEnv
+      .filter((k) => !["PATH", "HOME", "TMPDIR"].includes(k))
+      .map((k) => process.env[k] ?? "")
+      .filter((v) => v.length >= 6);
+    const timeoutMs = Math.min(check.timeoutSeconds * 1000, remaining);
+    result.startedAt = new Date().toISOString();
+    const run = await execute({
+      executable: exe.path,
+      args: check.args,
+      cwd: cwd.path,
+      env,
+      timeoutMs,
+      maxOutputBytes: verification.maxOutputBytes,
+      retainFullLogs: verification.retainFullLogs,
+      secrets,
+      clean,
+      signal: options.signal,
+    });
+
+    Object.assign(result, {
+      durationMs: run.durationMs,
+      exitCode: run.exitCode,
+      signal: run.signal,
+      stdout: run.stdout,
+      stderr: run.stderr,
+    });
+    if (run.spawnError) {
+      result.status = "ERROR";
+      result.reason = clean(`could not start: ${run.spawnError}`);
+    } else if (run.timedOut) {
+      result.status = "TIMEOUT";
+      result.reason = `exceeded ${Math.round(timeoutMs / 1000)}s time limit`;
+    } else if (run.interrupted) {
+      result.status = "ERROR";
+      result.reason = "run was interrupted";
+    } else if (run.exitCode === 0) {
+      result.status = "PASS";
+    } else {
+      result.status = "FAIL";
+      result.reason = run.signal ? `terminated by ${run.signal}` : `exit code ${run.exitCode}`;
+    }
+    const logs: ScheduledCheck["logs"] = [];
+    if (run.fullStdout !== null) logs.push({ stream: "stdout", text: run.fullStdout });
+    if (run.fullStderr !== null) logs.push({ stream: "stderr", text: run.fullStderr });
+    return { result, logs };
+  };
+
+  try {
+    const results: ScheduledCheck[] = [];
+    for (const check of verification.checks) results.push(await one(check));
+    return results;
+  } finally {
+    if (scratch) rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });
+  }
+}

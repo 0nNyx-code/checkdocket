@@ -1,0 +1,32 @@
+{
+  "name": "checkdocket",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Turn a software change into a reviewable verification receipt (internal working name)",
+  "license": "Apache-2.0",
+  "type": "module",
+  "bin": {
+    "checkdocket": "dist/src/cli/main.js"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && tsc -p tsconfig.json && node -e \"require('node:fs').chmodSync('dist/src/cli/main.js',0o755)\"",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "lint": "biome ci .",
+    "format": "biome check --write .",
+    "test": "npm run build && node --test --test-concurrency=1 \"dist/tests/**/*.test.js\"",
+    "check": "npm run lint && npm run typecheck && npm test"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "2.6.11",
+    "@types/node": "22.20.8",
+    "typescript": "7.1.2"
+  },
+  "dependencies": {
+    "ajv": "8.20.0",
+    "yaml": "2.9.1"
+  }
+}

@@ -1,0 +1,6 @@
+node_modules/
+dist/
+.checkdocket/runs/
+__pycache__/
+*.log
+*.tgz

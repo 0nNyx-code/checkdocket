@@ -1,0 +1,14 @@
+# checkdocket verifying itself. Run: node dist/src/cli/main.js verify --base <ref> --execute
+schemaVersion: 1
+project:
+  name: checkdocket
+verification:
+  checks:
+    - id: lint
+      name: Lint and format
+      executable: npx
+      args: ["--no-install", "biome", "ci", "."]
+    - id: typecheck
+      name: Typecheck
+      executable: npm
+      args: ["run", "typecheck"]

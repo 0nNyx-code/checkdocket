@@ -1,0 +1,9 @@
+schemaVersion: 1
+project:
+  name: node-fixture
+verification:
+  checks:
+    - id: unit-tests
+      name: Unit tests
+      executable: node
+      args: ["--test"]
