@@ -118,7 +118,7 @@ The receipt format is described in [docs/receipt-format.md](docs/receipt-format.
 - Redaction is pattern-based and can miss secrets.
 - Git-ignored files and submodule contents are not hashed.
 - A file changed and then restored during the run is not noticed.
-- Process cleanup: on Linux, descendants (including ones that create their own session) are tracked via `/proc` and killed on timeout or signal; sampling races exist, and on non-Linux only the process group is killed. See [docs/trust-boundary.md](docs/trust-boundary.md).
+- Process cleanup: on Linux (with a C compiler at build time) each check runs under a small subreaper supervisor that sweeps orphaned descendants after the check exits and enforces a backstop timeout if the verifier dies. Elsewhere, or via `CHECKDOCKET_NO_SUPERVISOR=1`, cleanup is process-group + `/proc` tracker only and detached descendants can survive. The receipt's `runner.processCleanup` says which mode ran. See [docs/trust-boundary.md](docs/trust-boundary.md).
 - No GitHub Action or agent adapters yet: see [ROADMAP.md](ROADMAP.md).
 
 Details: [docs/threat-model.md](docs/threat-model.md) and [docs/trust-boundary.md](docs/trust-boundary.md). Reviewers: start with [docs/reviewer-handoff.md](docs/reviewer-handoff.md).

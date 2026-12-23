@@ -8,7 +8,7 @@ Schema: [`schemas/verification-receipt.v1.schema.json`](../schemas/verification-
 | `run` | id, `startedAt`, `durationMs`, `executionRequested`, `verdict` |
 | `subject` | repository, `baseRef`, `baseCommit`, `mergeBase`, `headCommit`, `dirty`, `diffSha256`, `changedFiles[{path,status}]` |
 | `policy` | config path, `source` (`worktree` or `base`), SHA-256 |
-| `runner` | OS, architecture, Node version of the verifier |
+| `runner` | OS, architecture, Node version of the verifier; `processCleanup`: `subreaper-supervisor` or `process-group-only` (optional for older receipts) |
 | `checks[]` | id, name, required, status, executable, args, working directory, start, duration, exit code, signal, `stdout`/`stderr`, reason, log files |
 | `findings[]` | `ruleId`, `severity`, message, optional path |
 | `limitations[]` | what the receipt does not cover |

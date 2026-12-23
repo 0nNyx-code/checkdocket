@@ -53,7 +53,13 @@ export interface Receipt {
     changedFiles: ChangedFile[];
   };
   policy: { path: string; source: "worktree" | "base"; sha256: string | null };
-  runner: { os: string; architecture: string; runtimeVersion: string };
+  runner: {
+    os: string;
+    architecture: string;
+    runtimeVersion: string;
+    /** How process cleanup was performed. Optional in the v1 schema for older receipts. */
+    processCleanup?: "subreaper-supervisor" | "process-group-only";
+  };
   checks: CheckResult[];
   findings: Finding[];
   limitations: string[];

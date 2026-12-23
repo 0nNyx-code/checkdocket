@@ -35,12 +35,22 @@ sandbox.** The words "verified", "receipt" and "PASS" never imply isolation.
   against casual inheritance, not against a hostile process.
 - **Receipt integrity:** receipts are written by the same user and can be rewritten by it. They are
   not signed and not authenticated (see docs/receipt-format.md).
-- **Detached-process races:** the `/proc` tracker samples every 100 ms; a descendant forked between
-  samples, or one that exits and is reaped before recording, can survive. On non-Linux platforms
-  there is no descendant tracking at all, only the process-group kill.
-- **Verifier death:** if the verifier itself is `SIGKILL`ed mid-run, its children are not tracked by
-  the kernel for cleanup (`PR_SET_PDEATHSIG` is not set); they die only at their own time limits.
-  `SIGINT`/`SIGTERM` are handled and tested.
+- **Detached descendants (mitigated on Linux, with residuals):** when the subreaper supervisor is
+  available (Linux + C compiler at build time), each check runs under `cd-supervisor`, which marks
+  itself `PR_SET_CHILD_SUBREAPER`. Orphaned descendants of the check (setsid sessions, double-fork
+  daemons) are reparented to the supervisor instead of init; when the check exits, the supervisor
+  SIGKILLs and reaps exactly those reparented processes — attribution is by parent pid alone, never
+  by name — then exits. A supervisor-side backstop timeout (check timeout + 2 s) also enforces the
+  limit if the verifier itself dies. Residuals: the verifier-side `/proc` tracker still samples every
+  100 ms and can miss a descendant forked between samples in fallback mode; a process that exits and
+  is reaped between the check's death and the supervisor's sweep is simply gone (harmless); the
+  supervisor cannot constrain what the check does *while it runs*.
+- **Non-Linux / no C compiler:** fallback mode ("process-group-only") — process-group kill plus the
+  100 ms `/proc` tracker; detached descendants that outlive a check may survive. The receipt says
+  which mode was used (`runner.processCleanup`) and adds a limitation line in fallback mode.
+- **Verifier death:** `SIGINT`/`SIGTERM` are handled and tested. If the verifier is `SIGKILL`ed
+  mid-run under the supervisor, the supervisor's backstop timeout still terminates the check and
+  sweeps (tested). In fallback mode, children are left to end on their own.
 
 ## What would move the boundary
 
