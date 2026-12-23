@@ -5,7 +5,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { runChecks } from "../checks/schedule.js";
 import { parseConfig } from "../config/load.js";
 import type { Config } from "../config/types.js";
-import { supervisorPath } from "../executor/supervisorMode.js";
+import { resolveCleanup } from "../executor/supervisorMode.js";
 import {
   fileAtCommit,
   localExcludeActive,
@@ -165,14 +165,16 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
       });
     }
   }
+  for (const c of checks) if (c.finding) findings.push(c.finding);
   if (options.signal?.aborted) {
     findings.push({ ruleId: "run.interrupted", severity: "incomplete", message: "The run was interrupted." });
   }
 
+  const cleanup = resolveCleanup();
   const limitations = [...LIMITATIONS];
-  if (supervisorPath() === null && process.platform === "linux") {
+  if (process.platform === "linux" && cleanup.mode === "process-group-only") {
     limitations.push(
-      "Process cleanup: process-group only (subreaper supervisor unavailable). Detached descendants that outlive a check may survive.",
+      `Process cleanup: process-group only (${cleanup.reason ?? "subreaper supervisor unavailable"}). Detached descendants that outlive a check may survive.`,
     );
   }
   if (before.changedFiles.length === 0)
@@ -212,7 +214,7 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
       os: `${platform()} ${release()}`,
       architecture: arch(),
       runtimeVersion: `node ${process.version}`,
-      processCleanup: supervisorPath() === null ? "process-group-only" : "subreaper-supervisor",
+      processCleanup: cleanup.mode,
     },
     checks: results,
     findings: findings.map((f) =>
