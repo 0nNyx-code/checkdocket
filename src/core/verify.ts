@@ -5,6 +5,7 @@ import { dirname, join, relative, resolve } from "node:path";
 import { runChecks } from "../checks/schedule.js";
 import { parseConfig } from "../config/load.js";
 import type { Config } from "../config/types.js";
+import { supervisorPath } from "../executor/supervisorMode.js";
 import {
   fileAtCommit,
   localExcludeActive,
@@ -21,6 +22,7 @@ import { renderMarkdown } from "../reporters/markdown.js";
 import { UsageError } from "../utils/errors.js";
 import { isInside, sha256, writeFileReplacing } from "../utils/fs.js";
 import { CONFIG_NAME, DIR_NAME, TOOL_NAME, VERSION } from "../utils/meta.js";
+import { redact } from "../utils/redact.js";
 
 export interface VerifyOptions {
   cwd: string;
@@ -168,6 +170,11 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
   }
 
   const limitations = [...LIMITATIONS];
+  if (supervisorPath() === null && process.platform === "linux") {
+    limitations.push(
+      "Process cleanup: process-group only (subreaper supervisor unavailable). Detached descendants that outlive a check may survive.",
+    );
+  }
   if (before.changedFiles.length === 0)
     limitations.push("No changes were found between the merge base and the working tree.");
   if (!options.execute) limitations.push("No project commands were executed (--execute was not given).");
@@ -198,13 +205,20 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
       headCommit: before.headCommit,
       dirty: before.dirty,
       diffSha256: before.diffSha256,
-      changedFiles: before.changedFiles,
+      changedFiles: before.changedFiles.map((f) => ({ ...f, path: redact(f.path) })),
     },
-    policy: { path: configRel, source: options.configFrom, sha256: sha256(text) },
-    runner: { os: `${platform()} ${release()}`, architecture: arch(), runtimeVersion: `node ${process.version}` },
+    policy: { path: redact(configRel), source: options.configFrom, sha256: sha256(text) },
+    runner: {
+      os: `${platform()} ${release()}`,
+      architecture: arch(),
+      runtimeVersion: `node ${process.version}`,
+      processCleanup: supervisorPath() === null ? "process-group-only" : "subreaper-supervisor",
+    },
     checks: results,
     findings: findings.map((f) =>
-      f.path === undefined ? { ruleId: f.ruleId, severity: f.severity, message: f.message } : f,
+      f.path === undefined
+        ? { ruleId: f.ruleId, severity: f.severity, message: f.message }
+        : { ...f, path: redact(f.path) },
     ),
     limitations,
   };

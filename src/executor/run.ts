@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { StreamEvidence } from "../receipts/types.js";
 import { redact } from "../utils/redact.js";
 import { ProcessTreeTracker } from "./processTree.js";
+import { supervisorPath } from "./supervisorMode.js";
 
 /** Extra bytes kept around each cut so a secret straddling it can still be recognised. */
 const MARGIN = 4096;
@@ -74,12 +75,43 @@ export interface ExecRequest {
   signal?: AbortSignal;
 }
 
+/** Grace for the supervisor to forward the signal, escalate, sweep and exit. */
+const SUPERVISOR_GRACE_MS = 2500;
+
+export const SIGNAL_NAMES: Record<number, string> = {
+  1: "SIGHUP",
+  2: "SIGINT",
+  3: "SIGQUIT",
+  4: "SIGILL",
+  5: "SIGTRAP",
+  6: "SIGABRT",
+  7: "SIGBUS",
+  8: "SIGFPE",
+  9: "SIGKILL",
+  10: "SIGUSR1",
+  11: "SIGSEGV",
+  12: "SIGUSR2",
+  13: "SIGPIPE",
+  14: "SIGALRM",
+  15: "SIGTERM",
+  24: "SIGXCPU",
+  25: "SIGXFSZ",
+  26: "SIGVTALRM",
+  27: "SIGPROF",
+  28: "SIGWINCH",
+  29: "SIGIO",
+  30: "SIGPWR",
+  31: "SIGSYS",
+};
+
 export interface ExecResult {
   exitCode: number | null;
   signal: string | null;
   timedOut: boolean;
   interrupted: boolean;
   spawnError: string | null;
+  /** True when the command ran under the subreaper supervisor. */
+  supervised: boolean;
   durationMs: number;
   stdout: StreamEvidence;
   stderr: StreamEvidence;
@@ -116,6 +148,7 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
         timedOut,
         interrupted,
         spawnError,
+        supervised: supervisor !== null,
         durationMs: Math.round(performance.now() - started),
         fullStdout: request.retainFullLogs ? out.fullText(clean) : null,
         fullStderr: request.retainFullLogs ? err.fullText(clean) : null,
@@ -126,6 +159,7 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
 
     // Catches descendants that leave the process group (setsid); see processTree.ts for races.
     const tracker = new ProcessTreeTracker(-1);
+    const supervisor = supervisorPath();
     let child: ReturnType<typeof spawn>;
     const killGroup = (signal: NodeJS.Signals) => {
       if (child.pid === undefined) return;
@@ -136,6 +170,25 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
       }
     };
     const terminate = () => {
+      if (supervisor) {
+        // The supervisor forwards the signal to the command's process group,
+        // escalates to SIGKILL internally, sweeps reparented descendants and
+        // exits. Signal the supervisor process only; its group holds nothing
+        // else that matters, and killing it early would cut the sweep short.
+        try {
+          process.kill(child.pid as number, "SIGTERM");
+        } catch {
+          // Already gone.
+        }
+        killTimer = setTimeout(() => {
+          try {
+            process.kill(child.pid as number, "SIGKILL");
+          } catch {
+            // Already gone.
+          }
+        }, SUPERVISOR_GRACE_MS);
+        return;
+      }
       killGroup("SIGTERM");
       killTimer = setTimeout(() => killGroup("SIGKILL"), KILL_GRACE_MS);
     };
@@ -146,13 +199,19 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
     let timer: NodeJS.Timeout | undefined;
 
     try {
-      child = spawn(request.executable, request.args, {
-        cwd: request.cwd,
-        env: request.env,
-        shell: false,
-        detached: true,
-        stdio: ["ignore", "pipe", "pipe"],
-      });
+      child = spawn(
+        supervisor ?? request.executable,
+        supervisor
+          ? ["--timeout-ms", String(request.timeoutMs), "--", request.executable, ...request.args]
+          : request.args,
+        {
+          cwd: request.cwd,
+          env: request.env,
+          shell: false,
+          detached: true,
+          stdio: ["ignore", "pipe", "pipe"],
+        },
+      );
     } catch (error) {
       finish(null, null, (error as Error).message);
       return;
@@ -169,7 +228,7 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
     child.stderr?.on("data", (c: Buffer) => err.add(c));
     child.on("error", (error) => finish(null, null, error.message));
     child.on("exit", (code, signal) => {
-      killGroup("SIGKILL"); // reap anything the command left running in its group
+      if (!supervisor) killGroup("SIGKILL"); // reap anything the command left running in its group
       // A descendant that left the group could hold the pipes open forever.
       drainTimer = setTimeout(() => {
         child.stdout?.destroy();

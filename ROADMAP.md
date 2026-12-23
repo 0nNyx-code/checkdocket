@@ -8,7 +8,9 @@ Nothing here is implemented. Order follows user need, not ambition.
 4. Signed or externally anchored receipts.
 5. Baseline-versus-candidate comparison of check results.
 6. A compact failure packet for agents.
-7. Isolation stronger than process cleanup. Research done 2026-12-22 on the development server:
+7. Isolation stronger than process cleanup. DONE (partial): the subreaper supervisor (2026-12-23)
+   covers orphaned-descendant cleanup and verifier-death backstop on Linux. Remaining research, done
+   2026-12-22 on the development server:
    user namespaces are not permitted in this container (`unshare --user` -> EPERM), no writable
    cgroup v2 tree, bubblewrap not installed. Options to evaluate next, in order of honesty:
    (a) run checks under `bwrap`/`podman` when available and detectable, (b) cgroup v2 delegation

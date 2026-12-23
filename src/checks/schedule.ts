@@ -2,7 +2,7 @@ import { accessSync, constants, mkdtempSync, realpathSync, rmSync, statSync } fr
 import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import type { CheckConfig, Config } from "../config/types.js";
-import { execute } from "../executor/run.js";
+import { execute, SIGNAL_NAMES } from "../executor/run.js";
 import type { CheckResult, CheckStatus } from "../receipts/types.js";
 import { isInside } from "../utils/fs.js";
 import { redact } from "../utils/redact.js";
@@ -94,7 +94,7 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
       status: "SKIPPED",
       executable: clean(redact(check.executable)),
       args: check.args.map((a) => clean(redact(a))),
-      workingDirectory: check.workingDirectory,
+      workingDirectory: clean(redact(check.workingDirectory)),
       startedAt: null,
       durationMs: 0,
       exitCode: null,
@@ -169,7 +169,14 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
       result.status = "PASS";
     } else {
       result.status = "FAIL";
-      result.reason = run.signal ? `terminated by ${run.signal}` : `exit code ${run.exitCode}`;
+      // Under the supervisor a signalled command exits as 128+N; decode it so
+      // the receipt keeps a useful signal field.
+      const decoded =
+        run.supervised && run.signal === null && run.exitCode !== null && run.exitCode >= 128 && run.exitCode <= 160
+          ? (SIGNAL_NAMES[run.exitCode - 128] ?? `signal ${run.exitCode - 128}`)
+          : null;
+      result.signal = run.signal ?? decoded;
+      result.reason = result.signal ? `terminated by ${result.signal}` : `exit code ${run.exitCode}`;
     }
     const logs: ScheduledCheck["logs"] = [];
     if (run.fullStdout !== null) logs.push({ stream: "stdout", text: run.fullStdout });

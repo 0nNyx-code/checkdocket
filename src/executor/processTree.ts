@@ -75,9 +75,12 @@ export class ProcessTreeTracker {
       const pid = queue.pop();
       if (pid === undefined) continue;
       for (const child of parents.get(pid) ?? []) {
-        if (this.recorded.has(child)) continue;
-        const info = ProcessTreeTracker.info(child);
-        if (info) this.recorded.set(child, info.starttime);
+        // Record new descendants, but ALWAYS keep traversing: an already
+        // recorded process may have spawned children since the last scan.
+        if (!this.recorded.has(child)) {
+          const info = ProcessTreeTracker.info(child);
+          if (info) this.recorded.set(child, info.starttime);
+        }
         queue.push(child);
       }
     }

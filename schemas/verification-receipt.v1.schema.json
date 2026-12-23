@@ -145,6 +145,9 @@
         },
         "runtimeVersion": {
           "type": "string"
+        },
+        "processCleanup": {
+          "enum": ["subreaper-supervisor", "process-group-only"]
         }
       },
       "required": ["os", "architecture", "runtimeVersion"]
