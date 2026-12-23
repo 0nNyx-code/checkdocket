@@ -8,7 +8,7 @@ Schema: [`schemas/verification-receipt.v1.schema.json`](../schemas/verification-
 | `run` | id, `startedAt`, `durationMs`, `executionRequested`, `verdict` |
 | `subject` | repository, `baseRef`, `baseCommit`, `mergeBase`, `headCommit`, `dirty`, `diffSha256`, `changedFiles[{path,status}]` |
 | `policy` | config path, `source` (`worktree` or `base`), SHA-256 |
-| `runner` | OS, architecture, Node version of the verifier; `processCleanup`: `subreaper-supervisor` or `process-group-only` (optional for older receipts) |
+| `runner` | OS, architecture, Node version of the verifier; `processCleanup`: `subreaper-supervisor` or `process-group-only`, decided once per process from the binary's presence, ELF format, and a runtime subreaper probe (optional for older receipts) |
 | `checks[]` | id, name, required, status, executable, args, working directory, start, duration, exit code, signal, `stdout`/`stderr`, reason, log files |
 | `findings[]` | `ruleId`, `severity`, message, optional path |
 | `limitations[]` | what the receipt does not cover |
@@ -28,6 +28,7 @@ Check status: `PASS`, `FAIL`, `TIMEOUT`, `BLOCKED`, `SKIPPED`, `ERROR`.
 | `subject.changed-during-run` | `incomplete` |
 | `subject.recheck-failed` | `error` |
 | `run.interrupted` | `incomplete` |
+| `run.supervisor-killed` | `incomplete` — the supervisor died by a signal; its sweep/backstop never ran, so descendant cleanup cannot be established |
 
 ## Validation
 

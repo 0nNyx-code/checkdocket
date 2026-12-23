@@ -27,6 +27,8 @@ npm link            # optional: puts `checkdocket` on your PATH
 
 Without `npm link`, use `node /path/to/checkdocket/dist/src/cli/main.js`.
 
+**Distribution strategy: build from source on the target host.** The native supervisor (`dist/supervisor/cd-supervisor`) is compiled by `npm run build` on whatever machine runs it, so it always matches that host's architecture and libc; no prebuilt binaries are shipped. The package is `private: true` and not published. An explicit `files` field and a `prepare` script (`npm run build`) are configured so a future `npm install <git-url>` would build on the consumer's host; note that `npm ci` runs `prepare` only on newer npm versions (npm 11 ran it, npm 10.9 did not during testing), so the documented flow above uses an explicit `npm run build` and CI uses `npm ci --ignore-scripts` plus a build step. `npm pack --dry-run` produces a source-only tarball plus npm's always-included `bin` entry file (no compiled supervisor); verify packaging changes with dry-runs only.
+
 ## Quick start
 
 In the Git repository you want to verify:
@@ -58,7 +60,7 @@ verification:
   checks:
     - id: unit-tests
       name: Unit tests
-      executable: npm         # a program; there is no shell
+      executable: npm         # a program; ELF or shebang only (no implicit shell)
       args: ["test"]
       workingDirectory: "."
       required: true
@@ -79,6 +81,8 @@ checkdocket verify --base origin/main --config-from base --execute
 ```
 
 This pins the *config*, not the test files or scripts it calls.
+
+**Execution contract.** With `--execute`, checkdocket spawns each check with `shell: false` and a literal argument array; metacharacters in arguments are never interpreted by a shell. Before spawning, the executable file is format-checked: ELF binaries and scripts with an explicit `#!` shebang are accepted; any other executable file is `BLOCKED` (exit 4). The check exists because glibc's `execvp` — which Node inherits — silently runs a format-less executable through `/bin/sh` when the kernel rejects it with `ENOEXEC`; checkdocket refuses to rely on that hidden fallback. Note precisely: a *shebang* script is executed by the interpreter named in its shebang (commonly a shell) — that is explicit, intended behavior; what is refused is the implicit fallback for files with no recognized format. The same validation applies to the supervisor binary.
 
 Checks receive only `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `TERM`, `CI`, `NO_COLOR` and what `passEnv` names. `HOME` and `TMPDIR` point to a fresh temporary directory (add `HOME` to `passEnv` if a toolchain needs yours), and `PYTHONPYCACHEPREFIX` points there too so stale bytecode is not reused.
 
@@ -118,7 +122,7 @@ The receipt format is described in [docs/receipt-format.md](docs/receipt-format.
 - Redaction is pattern-based and can miss secrets.
 - Git-ignored files and submodule contents are not hashed.
 - A file changed and then restored during the run is not noticed.
-- Process cleanup: on Linux (with a C compiler at build time) each check runs under a small subreaper supervisor that sweeps orphaned descendants after the check exits and enforces a backstop timeout if the verifier dies. Elsewhere, or via `CHECKDOCKET_NO_SUPERVISOR=1`, cleanup is process-group + `/proc` tracker only and detached descendants can survive. The receipt's `runner.processCleanup` says which mode ran. See [docs/trust-boundary.md](docs/trust-boundary.md).
+- Process cleanup: on Linux, when the supervisor binary passes a runtime subreaper probe, each check runs under a small subreaper supervisor that sweeps orphaned descendants after the check exits, handles SIGTERM/SIGINT/SIGHUP/SIGQUIT, and enforces a backstop timeout (exit 124) if the verifier dies. Elsewhere — no compiler, non-Linux, `CHECKDOCKET_NO_SUPERVISOR=1`, a failed format check, or a failed runtime probe — cleanup is process-group + `/proc` tracker only and detached descendants can survive. The receipt's `runner.processCleanup` and limitation line say which mode ran and why. If a check kills the supervisor mid-run, the receipt records a `run.supervisor-killed` finding (verdict never PASS): a check can always defeat same-user cleanup by killing it — that is inside the no-sandbox boundary, not something the supervisor can defend against. See [docs/trust-boundary.md](docs/trust-boundary.md).
 - No GitHub Action or agent adapters yet: see [ROADMAP.md](ROADMAP.md).
 
 Details: [docs/threat-model.md](docs/threat-model.md) and [docs/trust-boundary.md](docs/trust-boundary.md). Reviewers: start with [docs/reviewer-handoff.md](docs/reviewer-handoff.md).
