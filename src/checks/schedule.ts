@@ -3,7 +3,8 @@ import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import type { CheckConfig, Config } from "../config/types.js";
 import { execute, SIGNAL_NAMES } from "../executor/run.js";
-import type { CheckResult, CheckStatus } from "../receipts/types.js";
+import type { CheckResult, CheckStatus, Finding } from "../receipts/types.js";
+import { executableFormat } from "../utils/execFormat.js";
 import { isInside } from "../utils/fs.js";
 import { redact } from "../utils/redact.js";
 
@@ -20,7 +21,14 @@ export interface ScheduleOptions {
 export interface ScheduledCheck {
   result: CheckResult;
   logs: { stream: "stdout" | "stderr"; text: string }[];
+  /** Run-level finding produced by this check (e.g. supervisor death), if any. */
+  finding?: Finding;
 }
+
+/** F-01: refuse files the kernel would reject with ENOEXEC, because glibc's
+ *  execvp would then silently run their contents through /bin/sh. */
+const FORMAT_REFUSAL = (name: string) =>
+  `executable ${JSON.stringify(name)} is not an ELF binary or a shebang script; refusing the implicit /bin/sh fallback`;
 
 const isExecutableFile = (path: string) => {
   try {
@@ -41,6 +49,7 @@ export function resolveExecutable(root: string, cwd: string, name: string, pathE
     if (!isAbsolute(name) && !isInside(root, realpathSync(path))) {
       return { status: "BLOCKED", reason: "relative executable resolves outside the repository" };
     }
+    if (executableFormat(path) === "unknown") return { status: "BLOCKED", reason: FORMAT_REFUSAL(name) };
     return { path };
   }
   for (const dir of pathEnv.split(delimiter)) {
@@ -52,7 +61,13 @@ export function resolveExecutable(root: string, cwd: string, name: string, pathE
       continue;
     }
     if (isInside(root, real)) continue; // a directory of the repository must not shadow a command
-    if (isExecutableFile(join(dir, name))) return { path: join(dir, name) };
+    if (isExecutableFile(join(dir, name))) {
+      // First PATH match wins, as execvp would resolve it; if that file has no
+      // recognized format we refuse loudly instead of letting the shell fallback
+      // reinterpret it.
+      if (executableFormat(join(dir, name)) === "unknown") return { status: "BLOCKED", reason: FORMAT_REFUSAL(name) };
+      return { path: join(dir, name) };
+    }
   }
   return { status: "ERROR", reason: `executable not found on PATH: ${name}` };
 }
@@ -181,7 +196,16 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
     const logs: ScheduledCheck["logs"] = [];
     if (run.fullStdout !== null) logs.push({ stream: "stdout", text: run.fullStdout });
     if (run.fullStderr !== null) logs.push({ stream: "stderr", text: run.fullStderr });
-    return { result, logs };
+    // F-02: the supervisor died by a signal, so its sweep/backstop never ran.
+    // Record it; cleanup cannot be claimed. The verifier-side tracker still ran.
+    const finding: Finding | undefined = run.supervisorKilled
+      ? {
+          ruleId: "run.supervisor-killed",
+          severity: "incomplete",
+          message: `The process supervisor was terminated abnormally (${run.signal ?? "unknown signal"}); its descendant sweep and backstop timeout never ran, so cleanup of detached descendants cannot be established. Verifier-side tracking killed recorded descendants only. A check can defeat the supervisor by killing it (it knows its own parent pid); this is inside the documented no-sandbox boundary.`,
+        }
+      : undefined;
+    return { result, logs, ...(finding ? { finding } : {}) };
   };
 
   try {

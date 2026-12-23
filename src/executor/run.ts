@@ -3,7 +3,7 @@ import { createHash } from "node:crypto";
 import type { StreamEvidence } from "../receipts/types.js";
 import { redact } from "../utils/redact.js";
 import { ProcessTreeTracker } from "./processTree.js";
-import { supervisorPath } from "./supervisorMode.js";
+import { resolveCleanup } from "./supervisorMode.js";
 
 /** Extra bytes kept around each cut so a secret straddling it can still be recognised. */
 const MARGIN = 4096;
@@ -112,6 +112,11 @@ export interface ExecResult {
   spawnError: string | null;
   /** True when the command ran under the subreaper supervisor. */
   supervised: boolean;
+  /**
+   * True when the supervisor process itself died by a signal (F-02): its sweep
+   * and backstop never ran, so descendant cleanup cannot be established.
+   */
+  supervisorKilled: boolean;
   durationMs: number;
   stdout: StreamEvidence;
   stderr: StreamEvidence;
@@ -149,6 +154,7 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
         interrupted,
         spawnError,
         supervised: supervisor !== null,
+        supervisorKilled: supervisor !== null && signal !== null,
         durationMs: Math.round(performance.now() - started),
         fullStdout: request.retainFullLogs ? out.fullText(clean) : null,
         fullStderr: request.retainFullLogs ? err.fullText(clean) : null,
@@ -159,7 +165,7 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
 
     // Catches descendants that leave the process group (setsid); see processTree.ts for races.
     const tracker = new ProcessTreeTracker(-1);
-    const supervisor = supervisorPath();
+    const supervisor = resolveCleanup().path;
     let child: ReturnType<typeof spawn>;
     const killGroup = (signal: NodeJS.Signals) => {
       if (child.pid === undefined) return;

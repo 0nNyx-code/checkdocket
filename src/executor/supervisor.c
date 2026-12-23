@@ -20,8 +20,14 @@
  * and exit 124. Without it a SIGKILLed verifier would leave a runaway check
  * running indefinitely.
  *
- * Exit:  command's exit code; 128+signal if signalled; 124 backstop timeout;
- *        2 usage; 70 internal.
+ * Signals: SIGTERM, SIGINT, SIGHUP and SIGQUIT are caught and handled like a
+ * termination request (forward to the command's group, escalate, sweep, exit).
+ * Uncatchable termination (SIGKILL, and crashes) cannot be handled: the sweep
+ * and backstop die with us. Callers must not promise cleanup in that case —
+ * the verifier records run.supervisor-killed when it observes this.
+ *
+ * Exit:  command's exit code; 128+signal if signalled; 124 backstop timeout
+ *        (we killed the command ourselves at the timeout); 2 usage; 70 internal.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
@@ -118,6 +124,8 @@ int main(int argc, char **argv) {
   sa.sa_handler = on_signal;
   sigaction(SIGTERM, &sa, NULL);
   sigaction(SIGINT, &sa, NULL);
+  sigaction(SIGHUP, &sa, NULL);
+  sigaction(SIGQUIT, &sa, NULL);
 
   if (prctl(PR_SET_CHILD_SUBREAPER, 1, 0, 0, 0) != 0) {
     /* Not fatal: without subreaper support the sweep simply finds nothing and
@@ -183,6 +191,7 @@ int main(int argc, char **argv) {
 
   sweep();
 
+  if (backstop) return 124; /* we terminated the command at the timeout */
   if (WIFEXITED(status)) return WEXITSTATUS(status);
   if (WIFSIGNALED(status)) return 128 + WTERMSIG(status);
   return 70;
