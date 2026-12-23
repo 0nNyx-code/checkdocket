@@ -61,3 +61,24 @@ npm run check
 
 Test count after phase 2: 54 (was 52). Clean-clone re-runs on Node 22/24/26 repeated after these
 changes; see docs/test-log-2026-12-22.txt (appended below after the run).
+
+## Phase 3.2 audit → Phase 3.3 remediation (2026-12-23)
+
+The Phase 3.2 independent native-supervisor audit (owner-commissioned; report at
+`/workspace/proj/checkdocket-phase-3.2-review.md`, outside the repo) falsified or qualified four
+claims. Status after this revision:
+
+| # | Audit finding | Severity | Final status | Evidence |
+| --- | --- | --- | --- | --- |
+| F-01 | "No shell" falsified: glibc `execvp` ENOEXEC fallback runs shebang-less executables through `/bin/sh` (reproduced on Node 22/24/26; corrupted supervisor text shell-executed) | Medium | **Fixed.** `src/utils/execFormat.ts` classifies executables (ELF / shebang / unknown); unknown format is BLOCKED (exit 4) for check executables (both resolution paths) and the supervisor binary; fallback reason recorded in the receipt. Docs now state the precise execution contract (shebang scripts use their interpreter by design). | tests/integration/phase-3-3.test.ts: shebang-less BLOCKED + proof file never created; PATH-shadow refusal; ELF control; shebang literal-args control; corrupted-supervisor test (dist copy) |
+| F-02 | "Reliably cleaned up" not robust against a hostile check: check kills its own supervisor (ppid), sweep/backstop die with it (8/8 reproduced; orphans survived) | Medium | **Mitigated + documented.** New `run.supervisor-killed` finding (severity `incomplete`) when the supervisor dies by signal; verdict never PASS; cleanup explicitly not claimed; verifier-side tracker retained. Hostile-check caveat added to trust-boundary/README. Not "fixed": same-user hostile code can always defeat same-user cleanup without OS isolation. | phase-3-3 test: hostile kill → finding present + non-PASS verdict; audit matrix B9 re-run |
+| F-03 | Supervisor handled only SIGTERM/SIGINT; SIGHUP killed it unswept (child orphaned, reproduced) | Medium | **Fixed.** SIGHUP and SIGQUIT now handled like SIGTERM/SIGINT (forward, escalate, sweep). No promises made about uncatchable SIGKILL. | phase-3-3 tests: one per signal (TERM/INT/HUP/QUIT), each asserting exit 143 + orphan swept; audit SIGHUP re-run |
+| F-04 | Documented backstop exit 124 unreachable; actual was 137 | Low | **Fixed (option B).** Backstop now exits 124 as documented; normal exit codes unchanged (42→42, SIGTERM→143). | phase-3-3 tests: backstop 124 + propagation controls |
+| F-05 | prctl faked/blocked at runtime → receipt would still claim `subreaper-supervisor` while the sweep is a no-op | Low | **Mitigated.** `resolveCleanup()` (cached, single source of truth for spawn + receipt) gates on: binary exists, ELF format, and a **runtime subreaper probe** (noexec-safe marker script; survives ⇒ probe fails ⇒ fallback with reason). `CHECKDOCKET_NO_SUPERVISOR=1` and no-compiler paths unchanged and honest. Not reproducible on this host (prctl works; probe verified true for the real binary, false for a fake stub). | phase-3-3 tests: probe true/false + marker cleanup; env-switch reason; receipt-mode-matches-decision |
+| F-06 | Sweep kill-by-pid lacks starttime guard | Low | **Accepted (analysis).** Safe by construction: a reparented orphan can only be reaped by its new parent (the supervisor), and the supervisor reaps only after the kill pass, so the pid cannot be recycled onto an unrelated process first. pidfd would remove the argument entirely; recorded, not implemented. | audit report §5 F-06 |
+| F-07 | npm tarball would exclude `dist/` (gitignore fallback); no distribution strategy | Low | **Addressed (docs/config, not published).** Explicit `files` field + `prepare: npm run build` (host-build strategy); README documents source-build installation, architecture expectations, and the npm 10-vs-11 `prepare` behavior difference; packaging verified by dry-run only. | `npm pack --dry-run`; clean-clone runs on Node 22/24/26 |
+
+Test count after phase 3.3: 78 (63 + 15). Clean-clone re-runs on Node 22.24.0 / 24.24.0 / 26.15.1
+(78/78 each). The 15-scenario adversarial probe and the full phase-3.2 audit matrix (B1–B12, deep
+chain, canary, zombie/scratch scans) were re-run against this build with the results recorded in
+docs/phase-3.3-remediation-report.md. Nothing was published, pushed, or registered; no merge.

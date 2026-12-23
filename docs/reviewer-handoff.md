@@ -43,7 +43,7 @@ should call `verify()` directly.
 1. No verdict better than its evidence: `PASS` requires every required check to have run and passed.
    Missing/skipped/blocked required evidence yields `INCOMPLETE`/`BLOCKED`/`FAIL`, never `PASS`.
 2. No execution without `--execute`.
-3. No shell: arguments are never interpreted by a shell.
+3. No implicit shell: arguments are literal (spawn with `shell: false`), and executables are format-checked before spawn (ELF or `#!` shebang only) so glibc's execvp ENOEXEC `/bin/sh` fallback can never reinterpret a format-less file. A shebang script runs under its shebang interpreter by design — that is explicit, not the hidden fallback.
 4. confinement: working directories and relative executables cannot leave the repository.
 5. Environment allowlist for children; `passEnv` values redacted in assignments at any length, bare
    values of 6+ characters redacted everywhere.
