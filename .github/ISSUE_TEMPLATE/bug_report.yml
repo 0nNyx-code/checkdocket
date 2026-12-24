@@ -1,0 +1,71 @@
+name: Bug report
+description: Something checkdocket did that it should not have (or failed to do that it should have).
+title: "[bug]: "
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thanks for taking the time to report a bug. Please fill in every section —
+        reports without a reproduction are hard to act on.
+
+        **Security problems must NOT be reported here.** See [SECURITY.md](../blob/HEAD/SECURITY.md).
+  - type: input
+    id: version
+    attributes:
+      label: checkdocket version
+      description: Output of `checkdocket --version`.
+      placeholder: "0.2.0"
+    validations:
+      required: true
+  - type: input
+    id: environment
+    attributes:
+      label: Environment
+      description: OS + version, Node.js version (`node --version`), Git version, and how checkdocket was installed (source build / tarball).
+      placeholder: "Ubuntu 24.04, Node 22.24.0, Git 2.43, source build"
+    validations:
+      required: true
+  - type: textarea
+    id: config
+    attributes:
+      label: Configuration
+      description: Your `.checkdocket.yml` (redact anything private). If the bug is about a specific repository state, describe it or link a minimal reproduction.
+      render: yaml
+    validations:
+      required: true
+  - type: textarea
+    id: reproduction
+    attributes:
+      label: Reproduction steps
+      description: Exact commands, in order, from a clean state. The smaller the better.
+      placeholder: |
+        1. git clone ... && cd ...
+        2. checkdocket verify --execute
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+    validations:
+      required: true
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual behavior
+      description: Include the full CLI output and, if relevant, the receipt (`.checkdocket/runs/latest.json`) and the Markdown report. Redact secrets.
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Preliminary checks
+      options:
+        - label: I read [docs/TROUBLESHOOTING.md](../blob/HEAD/docs/TROUBLESHOOTING.md) and the problem is not covered there.
+          required: true
+        - label: I understand checkdocket has no sandbox, and this is not "a configured command did something harmful under `--execute`" (that is documented behavior, not a bug).
+          required: true
+        - label: This is not a security vulnerability report (those go through the channel in SECURITY.md).
+          required: true

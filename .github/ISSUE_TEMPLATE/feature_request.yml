@@ -1,0 +1,57 @@
+name: Feature request
+description: A new capability, check type, or integration.
+title: "[feat]: "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Before requesting: the project deliberately keeps its runtime
+        dependency count minimal and refuses shell execution, network calls,
+        and telemetry (see CONTRIBUTING.md). Features that conflict with those
+        rules will not be accepted, however reasonable they seem in isolation.
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem to solve
+      description: What are you trying to do, and what gets in your way? Describe the need, not the solution.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+      description: What you think checkdocket should do. CLI surface, config shape, receipt fields — concrete is better.
+    validations:
+      required: true
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives considered
+      description: Existing tools, workarounds, or other designs you weighed. See docs/competitive-landscape.md for prior art.
+    validations:
+      required: false
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - CLI / UX
+        - Configuration / schema
+        - Checks / executor
+        - Receipts / reporting
+        - Supervisor / process cleanup
+        - Distribution / packaging
+        - Documentation
+        - Other
+    validations:
+      required: true
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: Preliminary checks
+      options:
+        - label: I checked ROADMAP.md — this is not already listed there.
+          required: true
+        - label: This request does not require shell execution, network calls from the tool itself, or telemetry.
+          required: true
