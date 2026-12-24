@@ -8,6 +8,10 @@ needs network access except `npm ci`.
 A CLI that turns a Git change into a verification receipt (JSON + Markdown). It runs configured
 checks only when the user passes `--execute`, and records exactly what ran and what did not.
 Internal working name; unpublished. Start with README.md, then docs/architecture.md.
+Distribution: the npm tarball ships the compiled CLI (consumers need Node + Git only); the native
+subreaper supervisor is compiled on the host on first use and cached (README, "Install from
+source"). Phase 3.4/3.5 review findings and their remediation:
+`/workspace/proj/checkdocket-phase-3.4-final-review.md` and `docs/phase-3.5-remediation-report.md`.
 
 ## 2. Getting started (5 minutes)
 
@@ -15,7 +19,7 @@ Internal working name; unpublished. Start with README.md, then docs/architecture
 npm ci
 npm run build
 node dist/src/cli/main.js --help
-npm run check        # lint + typecheck + build + 54 tests (needs Git and python3)
+npm run check        # lint + typecheck + build + 105 tests (needs Git and python3)
 ```
 
 Manual smoke test:

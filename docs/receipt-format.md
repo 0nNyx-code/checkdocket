@@ -8,7 +8,7 @@ Schema: [`schemas/verification-receipt.v1.schema.json`](../schemas/verification-
 | `run` | id, `startedAt`, `durationMs`, `executionRequested`, `verdict` |
 | `subject` | repository, `baseRef`, `baseCommit`, `mergeBase`, `headCommit`, `dirty`, `diffSha256`, `changedFiles[{path,status}]` |
 | `policy` | config path, `source` (`worktree` or `base`), SHA-256 |
-| `runner` | OS, architecture, Node version of the verifier; `processCleanup`: `subreaper-supervisor` or `process-group-only`, decided once per process from the binary's presence, ELF format, and a runtime subreaper probe (optional for older receipts) |
+| `runner` | OS, architecture, Node version of the verifier; `processCleanup`: `subreaper-supervisor` or `process-group-only`, decided once per process from the supervisor's presence (packaged, or compiled on demand from the packaged source and cached), strict ELF validation, and a runtime behavior probe (optional for older receipts) |
 | `checks[]` | id, name, required, status, executable, args, working directory, start, duration, exit code, signal, `stdout`/`stderr`, reason, log files |
 | `findings[]` | `ruleId`, `severity`, message, optional path |
 | `limitations[]` | what the receipt does not cover |
@@ -16,6 +16,15 @@ Schema: [`schemas/verification-receipt.v1.schema.json`](../schemas/verification-
 `stdout` and `stderr` are `null` if nothing ran, else `{excerpt, bytes, truncated, sha256}`. `bytes` and `sha256` describe the whole raw stream; the excerpt is redacted, with control sequences removed.
 
 Check status: `PASS`, `FAIL`, `TIMEOUT`, `BLOCKED`, `SKIPPED`, `ERROR`.
+
+Exit codes and signals: under supervision a signalled command exits as `128+N` (the shell
+convention), and the receipt decodes that range back into a `signal` name. The single exit-code
+channel cannot distinguish a command that was signalled from one that voluntarily exited with
+`128+N` (e.g. `exit 137` is recorded as `signal: "SIGKILL"`) — the same ambiguity shells have
+(phase 3.4 review R2-1). Unsupervised runs report the real signal directly, so there the two cases
+are distinguishable. Supervisor-specific exit codes: `124` backstop timeout, `126` found but not
+executable (format refused, or a shebang interpreter missing), `127` not found, `2` usage, `70`
+internal.
 
 ## Findings
 
@@ -27,7 +36,7 @@ Check status: `PASS`, `FAIL`, `TIMEOUT`, `BLOCKED`, `SKIPPED`, `ERROR`.
 | `subject.local-exclude` | `warning` |
 | `subject.changed-during-run` | `incomplete` |
 | `subject.recheck-failed` | `error` |
-| `run.interrupted` | `incomplete` |
+| `run.interrupted` | `incomplete` — the message names the initiating signal (e.g. "interrupted by SIGINT") when known |
 | `run.supervisor-killed` | `incomplete` — the supervisor died by a signal; its sweep/backstop never ran, so descendant cleanup cannot be established |
 
 ## Validation

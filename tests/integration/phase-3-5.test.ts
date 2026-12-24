@@ -5,8 +5,8 @@ import {
   cpSync,
   existsSync,
   mkdtempSync,
-  readFileSync,
   readdirSync,
+  readFileSync,
   rmSync,
   statSync,
   symlinkSync,
@@ -15,10 +15,10 @@ import {
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { test } from "node:test";
-import { probeSubreaper, resetCleanupCache, resolveCleanup } from "../../src/executor/supervisorMode.js";
-import { execute } from "../../src/executor/run.js";
-import { validateExecutable } from "../../src/utils/execFormat.js";
 import { resolveExecutable } from "../../src/checks/schedule.js";
+import { execute } from "../../src/executor/run.js";
+import { probeSubreaper, resetCleanupCache, resolveCleanup } from "../../src/executor/supervisorMode.js";
+import { validateExecutable } from "../../src/utils/execFormat.js";
 import { cli, configWith, latest, makeRepo, ROOT, tempDir, write } from "./helpers.js";
 
 const ok = { id: "ok", js: "console.log('fine')" };
@@ -63,7 +63,10 @@ test("R1-1: ELF-magic shell payload is BLOCKED and its contents never run", () =
 
 test("R1-1: truncated ELF (magic only) is BLOCKED", () => {
   const repo = makeRepo(configWith([{ id: "a", executable: "./truncated" }]));
-  writeFileSync(join(repo, "truncated"), Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]), Buffer.from("GARBAGE".repeat(8))]));
+  writeFileSync(
+    join(repo, "truncated"),
+    Buffer.concat([Buffer.from([0x7f, 0x45, 0x4c, 0x46, 2, 1, 1, 0]), Buffer.from("GARBAGE".repeat(8))]),
+  );
   chmodSync(join(repo, "truncated"), 0o755);
   const run = cli(repo, ["verify", "--execute"]);
   assert.equal(run.code, 4);
@@ -178,7 +181,9 @@ test("R1-1: valid shebang on PATH runs through its interpreter", () => {
   assert.equal(latest(repo)?.checks[0]?.stdout?.excerpt, "literal $arg | ok");
 });
 
-test("R1-1: symlinks — to ELF runs, to text is BLOCKED, dangling is ERROR", { skip: process.platform !== "linux" ? "linux only" : false }, () => {
+test("R1-1: symlinks — to ELF runs, to text is BLOCKED, dangling is ERROR", {
+  skip: process.platform !== "linux" ? "linux only" : false,
+}, () => {
   const repo = makeRepo(
     configWith([
       { id: "link-elf", executable: "./link-elf" },
@@ -323,7 +328,11 @@ test("R1-2: unsupervised path — documented residual: replaced file can still b
       secretKeys: [],
     });
     assert.equal(res.supervised, false);
-    assert.equal(existsSync(proof), true, "documented residual behavior changed — review docs/trust-boundary.md (R1-2)");
+    assert.equal(
+      existsSync(proof),
+      true,
+      "documented residual behavior changed — review docs/trust-boundary.md (R1-2)",
+    );
   } finally {
     if (saved === undefined) delete process.env.CHECKDOCKET_NO_SUPERVISOR;
     else process.env.CHECKDOCKET_NO_SUPERVISOR = saved;
@@ -340,7 +349,9 @@ test("R4-1: probe rejects a do-nothing fake supervisor (returns 0, runs nothing)
   assert.equal(probeSubreaper(stub), false, "do-nothing fake must fail the hardened probe");
 });
 
-test("R4-1: probe rejects a fake that hard-codes the expected exit status but runs nothing", { skip: skipNoSup }, () => {
+test("R4-1: probe rejects a fake that hard-codes the expected exit status but runs nothing", {
+  skip: skipNoSup,
+}, () => {
   const stub = join(tempDir(), "status42-fake.sh");
   writeFileSync(stub, "#!/bin/sh\nexit 42\n");
   chmodSync(stub, 0o755);
@@ -492,10 +503,16 @@ test("R5-1: consumer without a packaged supervisor gets one built on demand, hon
   if (hasCompiler) {
     assert.equal(receipt?.runner.processCleanup, "subreaper-supervisor", "on-demand build must enable supervision");
     const built = readdirSync(cache, { recursive: true }).map(String);
-    assert.ok(built.some((p) => p.endsWith("cd-supervisor")), "supervisor must be cached for reuse");
+    assert.ok(
+      built.some((p) => p.endsWith("cd-supervisor")),
+      "supervisor must be cached for reuse",
+    );
   } else {
     assert.equal(receipt?.runner.processCleanup, "process-group-only");
-    assert.ok(receipt?.limitations.some((l) => l.includes("no usable C compiler")), "honest fallback reason required");
+    assert.ok(
+      receipt?.limitations.some((l) => l.includes("no usable C compiler")),
+      "honest fallback reason required",
+    );
   }
   rmSync(cache, { recursive: true, force: true });
 });
@@ -597,7 +614,9 @@ for (const [sigName, mark] of [
   });
 }
 
-test("R3-1: SIGKILL to the CLI leaves no receipt; the supervisor backstop still kills the check", { timeout: 60_000 }, async () => {
+test("R3-1: SIGKILL to the CLI leaves no receipt; the supervisor backstop still kills the check", {
+  timeout: 60_000,
+}, async () => {
   const before = new Set(readdirSync(tmpdir()).filter((n) => n.startsWith("checkdocket-")));
   const mark = "61.04";
   const repo = makeRepo(configWith([{ id: "slow", js: slowCheck(mark), timeoutSeconds: 3 }]));
@@ -608,7 +627,11 @@ test("R3-1: SIGKILL to the CLI leaves no receipt; the supervisor backstop still 
   await new Promise((r) => setTimeout(r, 1500));
   proc.kill("SIGKILL");
   await new Promise((resolve) => proc.on("exit", resolve));
-  assert.equal(existsSync(join(repo, ".checkdocket/runs/latest.json")), false, "a SIGKILLed verifier writes no receipt");
+  assert.equal(
+    existsSync(join(repo, ".checkdocket/runs/latest.json")),
+    false,
+    "a SIGKILLed verifier writes no receipt",
+  );
   // Backstop fires at check timeout + 2 s; poll until the orphan is gone.
   let orphan = "alive";
   for (let i = 0; i < 24 && orphan; i++) {
