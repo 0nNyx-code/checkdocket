@@ -1,6 +1,6 @@
 {
   "name": "checkdocket",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "private": true,
   "description": "Turn a software change into a reviewable verification receipt (internal working name)",
   "license": "Apache-2.0",
@@ -31,6 +31,9 @@
     "yaml": "2.9.1"
   },
   "files": [
+    "dist",
+    "!dist/tests",
+    "!dist/supervisor",
     "src",
     "schemas",
     "scripts",

@@ -4,7 +4,7 @@ import { delimiter, isAbsolute, join, resolve } from "node:path";
 import type { CheckConfig, Config } from "../config/types.js";
 import { execute, SIGNAL_NAMES } from "../executor/run.js";
 import type { CheckResult, CheckStatus, Finding } from "../receipts/types.js";
-import { executableFormat } from "../utils/execFormat.js";
+import { validateExecutable } from "../utils/execFormat.js";
 import { isInside } from "../utils/fs.js";
 import { redact } from "../utils/redact.js";
 
@@ -25,10 +25,16 @@ export interface ScheduledCheck {
   finding?: Finding;
 }
 
-/** F-01: refuse files the kernel would reject with ENOEXEC, because glibc's
- *  execvp would then silently run their contents through /bin/sh. */
-const FORMAT_REFUSAL = (name: string) =>
-  `executable ${JSON.stringify(name)} is not an ELF binary or a shebang script; refusing the implicit /bin/sh fallback`;
+/** F-01/R1-1: refuse files that are not a valid ELF binary or a usable
+ *  shebang script. A file the kernel would reject with ENOEXEC (malformed or
+ *  wrong-architecture ELF, format-less text) must never reach an exec path
+ *  where glibc's execvp could silently run its contents through /bin/sh. The
+ *  supervised path is fallback-free by construction (the supervisor fexecve()s
+ *  a descriptor it validated); this pre-spawn gate protects the unsupervised
+ *  path, where libuv still spawns via execvp (see docs/trust-boundary.md, R1-2
+ *  for the residual validation/execution race). */
+const FORMAT_REFUSAL = (name: string, detail?: string) =>
+  `executable ${JSON.stringify(name)} is not an ELF binary or a shebang script${detail ? ` (${detail})` : ""}; refusing the implicit /bin/sh fallback`;
 
 const isExecutableFile = (path: string) => {
   try {
@@ -49,7 +55,8 @@ export function resolveExecutable(root: string, cwd: string, name: string, pathE
     if (!isAbsolute(name) && !isInside(root, realpathSync(path))) {
       return { status: "BLOCKED", reason: "relative executable resolves outside the repository" };
     }
-    if (executableFormat(path) === "unknown") return { status: "BLOCKED", reason: FORMAT_REFUSAL(name) };
+    const format = validateExecutable(path);
+    if (!format.ok) return { status: "BLOCKED", reason: FORMAT_REFUSAL(name, format.reason) };
     return { path };
   }
   for (const dir of pathEnv.split(delimiter)) {
@@ -62,11 +69,13 @@ export function resolveExecutable(root: string, cwd: string, name: string, pathE
     }
     if (isInside(root, real)) continue; // a directory of the repository must not shadow a command
     if (isExecutableFile(join(dir, name))) {
-      // First PATH match wins, as execvp would resolve it; if that file has no
-      // recognized format we refuse loudly instead of letting the shell fallback
-      // reinterpret it.
-      if (executableFormat(join(dir, name)) === "unknown") return { status: "BLOCKED", reason: FORMAT_REFUSAL(name) };
-      return { path: join(dir, name) };
+      // First PATH match wins, as execvp would resolve it; if that file is not
+      // a valid ELF binary or usable shebang script we refuse loudly instead of
+      // letting the shell fallback reinterpret it.
+      const candidate = join(dir, name);
+      const format = validateExecutable(candidate);
+      if (!format.ok) return { status: "BLOCKED", reason: FORMAT_REFUSAL(name, format.reason) };
+      return { path: candidate };
     }
   }
   return { status: "ERROR", reason: `executable not found on PATH: ${name}` };
@@ -185,7 +194,12 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
     } else {
       result.status = "FAIL";
       // Under the supervisor a signalled command exits as 128+N; decode it so
-      // the receipt keeps a useful signal field.
+      // the receipt keeps a useful signal field. R2-1 caveat: the supervisor's
+      // single exit-code channel cannot distinguish a command that was
+      // signalled from one that voluntarily exited with 128+N (e.g. exit 137),
+      // exactly the ambiguity shells have with their own exit statuses. In
+      // unsupervised mode Node reports the signal directly, so the two cases
+      // are distinguishable there. Documented in docs/receipt-format.md.
       const decoded =
         run.supervised && run.signal === null && run.exitCode !== null && run.exitCode >= 128 && run.exitCode <= 160
           ? (SIGNAL_NAMES[run.exitCode - 128] ?? `signal ${run.exitCode - 128}`)

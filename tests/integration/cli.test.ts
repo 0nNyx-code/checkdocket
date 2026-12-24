@@ -255,7 +255,10 @@ test("usage errors exit 2", () => {
   const repo = makeRepo(configWith([ok]));
   for (const args of [["nope"], ["verify", "--wat"], ["report", "--execute"]]) assert.equal(cli(repo, args).code, 2);
   assert.equal(cli(repo, ["--help"]).code, 0);
-  assert.match(cli(repo, ["--version"]).stdout, /^0\.1\.0/);
+  // --version must print the package's own version (read dynamically so the
+  // assertion survives version bumps).
+  const pkgVersion = String(JSON.parse(readFileSync(join(ROOT, "package.json"), "utf8")).version);
+  assert.match(cli(repo, ["--version"]).stdout, new RegExp(`^${pkgVersion.replace(/\./g, "\\.")}`));
 });
 
 test("stale Python bytecode in the tree cannot turn a regression into PASS", () => {
