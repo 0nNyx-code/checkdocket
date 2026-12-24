@@ -52,8 +52,8 @@ Tarball structure (measured, `checkdocket-0.2.0.tgz`, identical content from npm
 
 | | before (0.1.0) | after (0.2.0) |
 | --- | --- | --- |
-| total files | 41 | **62** |
-| packed size | 58.0 kB | 90.2 kB |
+| total files | 41 | **63** (62 measured during verification + this report, which `docs/` ships) |
+| packed size | 58.0 kB | 100.7 kB (90.2 kB without this report) |
 | `dist/` runtime modules | only `dist/src/cli/main.js` (force-included bin target) | **all 22 compiled `dist/src/**/*.js` modules** |
 | `dist/tests` | absent | absent (excluded via `!dist/tests`) |
 | `dist/supervisor` (prebuilt binary) | absent | **absent by design** (`!dist/supervisor` — host-built, see 1.3) |
@@ -89,7 +89,7 @@ Additional checks:
 - **`npm install --ignore-scripts`** from the tarball: works; bin runs (no lifecycle dependency) ✓
 - **No `dist/` before packing**: `npm run clean && npm pack` (scripts enabled) → `prepare` rebuilds → complete tarball ✓ (packing with `--ignore-scripts` on a tree without `dist/` would of course ship nothing — packing requires a prior build; the documented pack flow runs with scripts).
 - **Determinism**: pack from a clean tree byte-identical to pack with a warm tree (sha256 match) ✓
-- **Dry-runs** (for the record): 62 files / 90.2 kB on npm 10/11/12, scripts on and off ✓ — and per the 3.4 review, dry-runs alone are treated as insufficient; the install-and-run evidence above is the operative proof.
+- **Dry-runs** (for the record): 62 files / 90.2 kB on npm 10/11/12, scripts on and off, measured before this report existed (with it: 63 files / 100.7 kB — see the §1.2 table) ✓ — and per the 3.4 review, dry-runs alone are treated as insufficient; the install-and-run evidence above is the operative proof.
 - **In-suite packaging tests** (hermetic, no network): tarball content assertions (all 14 critical runtime modules present; `dist/tests`/`dist/supervisor` absent; bin shebang + mode 755; bin path and version in package.json), extracted-tree CLI `--version`, extracted-tree real `verify --execute` (node_modules linked — registry deps would be installed by npm for a real consumer), **on-demand build** (extracted tarball + empty cache → first run compiles → `subreaper-supervisor` + cache populated), **no-compiler degradation** (restricted PATH → honest fallback reason). All green.
 
 Nothing was published; `private: true` remains.
