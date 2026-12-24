@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- checkdocket social preview (1280x640) — editable design source.
+     Spec: docs/brand.md. PNG render: python3 scripts/make-brand-assets.py -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1280 640" width="1280" height="640" role="img" aria-label="checkdocket — turn a software change into a reviewable verification receipt">
+  <rect width="1280" height="640" fill="#0F172A"/>
+  <rect y="628" width="1280" height="12" fill="#10B981"/>
+  <g transform="translate(120,160) scale(0.62)">
+    <rect x="32" y="32" width="448" height="448" rx="96" fill="#0F172A" stroke="#1E293B" stroke-width="4"/>
+    <rect x="136" y="112" width="240" height="288" rx="16" fill="#F8FAFC"/>
+    <rect x="176" y="176" width="160" height="16" rx="8" fill="#CBD5E1"/>
+    <rect x="176" y="224" width="160" height="16" rx="8" fill="#CBD5E1"/>
+    <rect x="176" y="272" width="120" height="16" rx="8" fill="#CBD5E1"/>
+    <path d="M 224 336 L 272 384 L 384 272" fill="none" stroke="#10B981" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+  <text x="480" y="300" font-family="DejaVu Sans, Verdana, sans-serif" font-weight="bold" font-size="96" fill="#FFFFFF">checkdocket</text>
+  <text x="484" y="368" font-family="DejaVu Sans, Verdana, sans-serif" font-size="34" fill="#94A3B8">Turn a software change into a reviewable verification receipt</text>
+  <text x="484" y="424" font-family="DejaVu Sans, Verdana, sans-serif" font-size="26" fill="#94A3B8">Early alpha · no sandbox · receipts, not promises</text>
+</svg>

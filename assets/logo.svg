@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- checkdocket mark — editable design source.
+     Geometry and colors are specified in docs/brand.md.
+     PNG renders: python3 scripts/make-brand-assets.py -->
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512" width="512" height="512" role="img" aria-label="checkdocket mark">
+  <rect x="32" y="32" width="448" height="448" rx="96" fill="#0F172A"/>
+  <rect x="136" y="112" width="240" height="288" rx="16" fill="#F8FAFC"/>
+  <rect x="176" y="176" width="160" height="16" rx="8" fill="#CBD5E1"/>
+  <rect x="176" y="224" width="160" height="16" rx="8" fill="#CBD5E1"/>
+  <rect x="176" y="272" width="120" height="16" rx="8" fill="#CBD5E1"/>
+  <path d="M 224 336 L 272 384 L 384 272" fill="none" stroke="#10B981" stroke-width="40" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
