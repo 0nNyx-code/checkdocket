@@ -2,7 +2,17 @@
   "name": "checkdocket",
   "version": "0.2.0",
   "private": true,
-  "description": "Turn a software change into a reviewable verification receipt (internal working name)",
+  "description": "Turn a software change into a reviewable verification receipt",
+  "keywords": [
+    "verification",
+    "receipt",
+    "audit",
+    "continuous-integration",
+    "testing",
+    "git",
+    "cli",
+    "supply-chain"
+  ],
   "license": "Apache-2.0",
   "type": "module",
   "bin": {
@@ -37,6 +47,7 @@
     "src",
     "schemas",
     "scripts",
-    "docs"
+    "docs",
+    "assets"
   ]
 }
