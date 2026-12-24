@@ -1,0 +1,39 @@
+# Dependabot: routine dependency updates.
+# OWNER NOTE: this file takes effect automatically once the repository is
+# public (verify under Security → Dependabot). Security alerts and secret
+# scanning/push protection are separate repository settings — see SECURITY.md.
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:00"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: deps
+      include: scope
+    groups:
+      # Minor/patch updates are batched to cut PR noise; majors stay separate
+      # so they get individual review (the project keeps runtime deps minimal
+      # — ajv + yaml — and treats dependency additions as a design decision).
+      minor-and-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]
+  - package-ecosystem: github-actions
+    directory: "/"
+    schedule:
+      interval: weekly
+      day: monday
+      time: "05:30"
+      timezone: Etc/UTC
+    open-pull-requests-limit: 3
+    commit-message:
+      prefix: ci
+      include: scope
+    groups:
+      actions-minor-patch:
+        patterns: ["*"]
+        update-types: ["minor", "patch"]

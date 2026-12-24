@@ -1,0 +1,47 @@
+# OpenSSF Scorecard supply-chain security analysis.
+#
+# OWNER NOTES (manual steps; this file alone does not enable anything):
+# - Full scoring requires the repository to be PUBLIC.
+# - To publish results to the Security tab and get the badge: after the repo is
+#   public, verify Scorecard appears under Security → Analysis (GitHub enables
+#   it automatically for public repos running this workflow; `publish_results`
+#   below requests result publication).
+# - The scheduled run uses the repository default branch; the `push` trigger
+#   below assumes `main` is the default branch (adjust if not).
+# - The action is pinned to a full commit SHA. Tag v2.6.0 (annotated) was
+#   resolved with `git ls-remote https://github.com/ossf/scorecard-action.git`
+#   at authoring time; the SHA below is the commit the tag dereferences to.
+#   Re-verify before any change:
+#     git ls-remote https://github.com/ossf/scorecard-action.git 'refs/tags/v2.6.0^{}'
+name: Scorecard supply-chain security
+
+on:
+  branch_protection_rule:
+  schedule:
+    - cron: "30 4 * * 2" # weekly, Tuesday 04:30 UTC
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions: read-all
+
+jobs:
+  analysis:
+    name: Scorecard analysis
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      # Needed to publish results to the Security tab (code scanning).
+      security-events: write
+      # Needed to read the repository and to mint the OIDC token.
+      contents: read
+      actions: read
+      id-token: write
+    steps:
+      - name: "Run analysis"
+        uses: ossf/scorecard-action@23f22cd43608bae7a1f1fa2603d7314dee9538a5 # v2.6.0
+        with:
+          results_file: results.sarif
+          results_format: sarif
+          # Upload results to the Security tab (requires public repo + code scanning).
+          publish_results: true

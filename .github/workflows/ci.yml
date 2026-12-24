@@ -1,14 +1,32 @@
+# CI: lint + typecheck + build + full test suite on Node 22/24/26, npm packaging
+# with a fresh-prefix consumer install, native-supervisor sanity, gitleaks secret
+# scanning, and dependency auditing.
+#
+# Security posture:
+# - `pull_request` (not `pull_request_target`): untrusted PR code never sees
+#   secrets or write tokens; GITHUB_TOKEN is read-only for PRs.
+# - Every job declares `permissions: contents: read` only.
+# - Third-party actions are pinned to full commit SHAs (tags verified with
+#   `git ls-remote` at authoring time); the gitleaks binary is pinned by
+#   version and verified by SHA-256 from the release checksums file.
 name: CI
+
 on:
   push:
   pull_request:
+
 permissions:
   contents: read
+
 jobs:
   check:
+    name: check (node ${{ matrix.node }})
     runs-on: ubuntu-24.04
     timeout-minutes: 15
+    permissions:
+      contents: read
     strategy:
+      fail-fast: false
       matrix:
         node: [22, 24, 26]
     steps:
@@ -20,3 +38,121 @@ jobs:
           node-version: ${{ matrix.node }}
       - run: npm ci --ignore-scripts
       - run: npm run check
+
+  packaging:
+    # Real distribution validation (the phase-3.4 review found dry-run-only
+    # packaging claims insufficient): pack the tarball, install it into a fresh
+    # prefix, and run a real `verify --execute` against a disposable repo. The
+    # node matrix (22/24/26) bundles npm 10/11/12, so npm compatibility is
+    # covered by the same job. Also sanity-checks the native supervisor build.
+    name: packaging (node ${{ matrix.node }} / npm bundled)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        node: [22, 24, 26]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: ${{ matrix.node }}
+      - name: Build from a clean tree
+        run: |
+          npm ci --ignore-scripts
+          npm run build
+      - name: Native supervisor sanity
+        run: |
+          test -x dist/supervisor/cd-supervisor
+          head -c 4 dist/supervisor/cd-supervisor | od -An -tx1 | grep -q '7f 45 4c 46'
+          dist/supervisor/cd-supervisor -- /bin/true
+          echo "supervisor exit: $?"
+      - name: Pack
+        id: pack
+        run: |
+          mkdir -p release
+          out=$(npm pack --pack-destination release 2>&1 | tail -1)
+          echo "$out"
+          echo "tarball=release/$(basename "$out")" >> "$GITHUB_OUTPUT"
+      - name: Fresh-prefix consumer install + real verify
+        run: |
+          set -e
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir -p "$consumer"
+          printf '{"name":"consumer","version":"1.0.0","private":true}\n' > "$consumer/package.json"
+          cd "$consumer"
+          npm install "$GITHUB_WORKSPACE/${{ steps.pack.outputs.tarball }}"
+          ./node_modules/.bin/checkdocket --version
+          # disposable repo with a real check
+          repo="$RUNNER_TEMP/target"
+          mkdir -p "$repo"
+          cd "$repo"
+          git init -q -b main
+          git config user.email ci@example.invalid
+          git config user.name ci
+          echo 'console.log("packaging-smoke")' > check.js
+          cat > .checkdocket.yml <<'YAML'
+          schemaVersion: 1
+          project:
+            name: packaging-smoke
+          verification:
+            checks:
+              - id: smoke
+                name: smoke
+                executable: node
+                args: ["check.js"]
+          YAML
+          git add -A
+          git commit -qm base
+          git update-ref refs/remotes/origin/main HEAD
+          CHECKDOCKET_CACHE_DIR="$RUNNER_TEMP/cache" "$consumer/node_modules/.bin/checkdocket" verify --execute
+          test -f .checkdocket/runs/latest.json
+          node -e 'const r=require(process.cwd()+"/.checkdocket/runs/latest.json"); if(r.run.verdict!=="PASS") { console.error("verdict:", r.run.verdict); process.exit(1); }'
+
+  secret-scan:
+    name: secret scan (gitleaks, pinned + checksum-verified)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # scan full history, not just the tip
+      - name: Install gitleaks (pinned version, SHA-256 verified)
+        run: |
+          set -euo pipefail
+          version=8.30.1
+          expected=551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb
+          curl -sSfL -o gitleaks.tar.gz "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_linux_x64.tar.gz"
+          curl -sSfL -o checksums.txt "https://github.com/gitleaks/gitleaks/releases/download/v${version}/gitleaks_${version}_checksums.txt"
+          echo "${expected}  gitleaks.tar.gz" | sha256sum -c -
+          tar -xzf gitleaks.tar.gz gitleaks
+          ./gitleaks version
+      - name: Scan (working tree + full git history)
+        run: ./gitleaks detect --no-banner --redact --exit-code
+
+  audit:
+    name: dependency audit
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - run: npm ci --ignore-scripts
+      # Gate on high/critical advisories (runtime + dev). Moderate/low are
+      # reported but do not block; Dependabot (dependabot.yml) handles routine
+      # updates. GitHub's own Dependabot alerts (owner-enabled, see SECURITY.md)
+      # are the authoritative feed; this job is the repository-controlled check.
+      - run: npm audit --audit-level=high

@@ -1,0 +1,159 @@
+# Release workflow: tag-driven build → full test gate → pack → SHA-256
+# checksums → fresh-install smoke test → GitHub release → npm Trusted
+# Publishing (OIDC) with provenance.
+#
+# SAFETY / OWNER NOTES
+# - Publishing is DISABLED until the owner:
+#     1. removes `"private": true` from package.json, and
+#     2. configures npm Trusted Publishing for this repository + workflow
+#        (npmjs.com → package settings → Trusted Publisher: GitHub Actions,
+#        this org/repo, this workflow filename, tag environment if used).
+#   Until then the publish step fails loudly on a tag — which is the correct
+#   signal, not a silent skip.
+# - `workflow_dispatch` defaults to dry_run=true: it builds, tests, packs,
+#   checksums and smoke-tests WITHOUT creating a release or publishing. Use it
+#   to validate the release path safely. This workflow was validated that way
+#   (see docs/OPEN_SOURCE_READINESS_REPORT.md); the publish step itself cannot
+#   be exercised without an npm account and is intentionally not faked.
+# - No long-lived npm credentials are used: npm auth is OIDC (id-token: write)
+#   via Trusted Publishing. The GitHub release uses the built-in GITHUB_TOKEN
+#   with contents: write. Nothing else needs secrets.
+# - Reproducibility: the build uses the lockfile and a fixed Node major (24,
+#   npm 11.x — required for npm OIDC ≥11.5.1), so inputs are deterministic;
+#   the tarball itself embeds timestamps, so the SHA-256 file is an artifact
+#   integrity record, not a cross-machine bit-identical reproducibility claim.
+# - Actions pinned to full commit SHAs (checkout/setup-node tags verified with
+#   `git ls-remote` at authoring time; same pins as ci.yml).
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+    inputs:
+      dry_run:
+        description: "Build, test, pack, checksum and smoke-test only — no release, no publish"
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+env:
+  DRY_RUN: ${{ inputs.dry_run || false }}
+
+jobs:
+  release:
+    name: build, verify, pack, release
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    # contents: write is used only by the (gated) GitHub-release step;
+    # id-token: write only by the (gated) npm Trusted Publishing step.
+    # On dry runs / non-tag events neither is exercised.
+    permissions:
+      contents: write
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0 # changelog extraction + provenance context
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24 # bundles npm 11.x (OIDC trusted publishing needs ≥11.5.1)
+          registry-url: https://registry.npmjs.org
+
+      - name: Install (lockfile, no scripts)
+        run: npm ci --ignore-scripts
+
+      - name: Full verification gate (lint, typecheck, build, 119+ tests)
+        run: npm run check
+
+      - name: Pack
+        id: pack
+        run: |
+          set -euo pipefail
+          mkdir -p release
+          out=$(npm pack --pack-destination release 2>&1 | tail -1)
+          echo "$out"
+          case "$out" in *.tgz) ;; *) echo "unexpected pack output: $out" >&2; exit 1 ;; esac
+          echo "tarball=$(basename "$out")" >> "$GITHUB_OUTPUT"
+
+      - name: SHA-256 checksums
+        run: |
+          set -euo pipefail
+          cd release
+          sha256sum "${{ steps.pack.outputs.tarball }}" > checksums.txt
+          cat checksums.txt
+
+      - name: Fresh-install smoke test (the release path, without publishing)
+        run: |
+          set -euo pipefail
+          consumer="$RUNNER_TEMP/consumer"
+          mkdir -p "$consumer"
+          printf '{"name":"consumer","version":"1.0.0","private":true}\n' > "$consumer/package.json"
+          cd "$consumer"
+          npm install "$GITHUB_WORKSPACE/release/${{ steps.pack.outputs.tarball }}"
+          ./node_modules/.bin/checkdocket --version
+          repo="$RUNNER_TEMP/target"
+          mkdir -p "$repo"
+          cd "$repo"
+          git init -q -b main
+          git config user.email release@example.invalid
+          git config user.name release
+          echo 'console.log("release-smoke")' > check.js
+          cat > .checkdocket.yml <<'YAML'
+          schemaVersion: 1
+          project:
+            name: release-smoke
+          verification:
+            checks:
+              - id: smoke
+                name: smoke
+                executable: node
+                args: ["check.js"]
+          YAML
+          git add -A
+          git commit -qm base
+          git update-ref refs/remotes/origin/main HEAD
+          CHECKDOCKET_CACHE_DIR="$RUNNER_TEMP/cache" "$consumer/node_modules/.bin/checkdocket" verify --execute
+          node -e 'const r=require(process.cwd()+"/.checkdocket/runs/latest.json"); if(r.run.verdict!=="PASS"){console.error("verdict:",r.run.verdict);process.exit(1)}'
+
+      - name: Extract changelog section for the tag
+        if: startsWith(github.ref, 'refs/tags/') && env.DRY_RUN != 'true'
+        id: notes
+        run: |
+          set -euo pipefail
+          tag="${GITHUB_REF_NAME}"
+          version="${tag#v}"
+          awk -v ver="$version" '
+            $0 ~ "^## \\[" ver "\\]" {found=1; next}
+            found && /^## \[/ {exit}
+            found {print}
+          ' CHANGELOG.md > release/notes-body.md
+          {
+            echo "## checkdocket ${tag}"
+            echo
+            cat release/notes-body.md
+          } > release/release-notes.md
+          test -s release/release-notes.md
+
+      - name: npm publish (Trusted Publishing, OIDC, provenance)
+        if: startsWith(github.ref, 'refs/tags/') && env.DRY_RUN != 'true'
+        run: npm publish --provenance --access public
+        # npm exchanges the job's OIDC token for a short-lived publish token
+        # (no NPM_TOKEN secret). Requires the owner-side Trusted Publisher
+        # configuration named in this file's header.
+
+      - name: Create GitHub release (tarball + checksums + notes)
+        if: startsWith(github.ref, 'refs/tags/') && env.DRY_RUN != 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          gh release create "${GITHUB_REF_NAME}" \
+            --title "${GITHUB_REF_NAME}" \
+            --notes-file release/release-notes.md \
+            "release/${{ steps.pack.outputs.tarball }}" \
+            release/checksums.txt
