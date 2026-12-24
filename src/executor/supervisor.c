@@ -128,7 +128,9 @@ static int format_ok(int fd) {
   char buf[512];
   ssize_t n = pread(fd, buf, sizeof buf, 0);
   if (n < 0) {
-    errno = EACCES; /* unreadable candidate */
+    /* Keep the kernel's errno (EISDIR, EIO, …); only fall back to EACCES if
+     * none was set. The message should name the real failure (phase 3.6, F-36-09). */
+    if (errno == 0) errno = EACCES; /* unreadable candidate */
     return -1;
   }
   if (n >= 4 && (unsigned char)buf[0] == 0x7f && (unsigned char)buf[1] == 'E' && (unsigned char)buf[2] == 'L' &&
