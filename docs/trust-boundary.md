@@ -10,12 +10,7 @@ sandbox.** The words "verified", "receipt" and "PASS" never imply isolation.
 
 - Nothing runs unless `--execute` is given. Without it, every check is `SKIPPED` and the verdict is
   `INCOMPLETE`.
-- Only the configured `executable` + `args` run, spawned with `shell: false`; metacharacters in
-  arguments are literal. Executables are format-checked before spawn: ELF binaries and `#!` shebang
-  scripts are accepted, everything else is `BLOCKED`. This closes glibc's `execvp` ENOEXEC fallback,
-  which would otherwise run a format-less executable's contents through `/bin/sh`. A shebang script
-  *is* interpreted by its shebang's interpreter (commonly a shell) — explicit and intended; the
-  hidden fallback is what is refused.
+- Only the configured `executable` + `args` run, spawned with `shell: false`; metacharacters in arguments are literal. Executables are **strictly validated** before spawn: a valid ELF binary for this host (magic, class, version, `e_type`, `e_machine` vs. the architecture) or a `#!` shebang script with a non-empty interpreter; everything else — including ELF-magic-only fakes (truncated, corrupted, wrong-architecture, or ELF magic followed by a shell payload) — is `BLOCKED`. This addresses glibc's `execvp` ENOEXEC fallback, which would otherwise run an `ENOEXEC`-rejected file's raw contents through `/bin/sh`; magic bytes alone do not establish validity (phase 3.4 review R1-1). A shebang script *is* interpreted by its shebang's interpreter (commonly a shell) — explicit and intended; the hidden fallback is what is refused. Under supervision the check is executed without `execvp` at all (the supervisor `fexecve()`s the descriptor it validated); validation is nevertheless **not atomic with execution** — see the residual race below (R1-2).
 - Working directories and relative executables are resolved and confined to the repository;
   symlinks that escape are `BLOCKED`.
 - `PATH` entries that are relative or resolve inside the repository are skipped, so repository
@@ -47,11 +42,19 @@ sandbox.** The words "verified", "receipt" and "PASS" never imply isolation.
   SIGTERM, SIGINT, SIGHUP and SIGQUIT (forward to the command's group, escalate after 0.8 s, sweep,
   exit); uncatchable termination (SIGKILL, crashes) cannot be handled. A backstop timeout (check
   timeout + 2 s, exit code 124) enforces the limit if the verifier itself dies. "Used" means the
-  binary passed three gates: it exists and is executable, its format is ELF (a format-less file
-  would be shell-wrapped by glibc's execvp fallback), and a **runtime probe** confirms child
-  subreaper reparenting actually works on this host (the probe orphans a uniquely-named marker
-  process; if it survives the supervisor's exit, reparenting is faked or blocked and the supervisor
-  is not used). Residuals: the verifier-side `/proc` tracker still samples every 100 ms and can
+  binary passed the gates: it exists and is executable, it passes **strict ELF validation** (a
+  magic-only fake would be shell-wrapped by glibc's execvp fallback on unsupervised spawn paths),
+  and a **runtime probe** confirms the binary actually behaves like a supervisor on this host.
+  The probe command must (1) orphan a uniquely-named marker, (2) leave a filesystem side effect
+  proving it ran, and (3) exit with the distinctive status 42, which the supervisor must propagate;
+  if any observation fails — or the marker survives the supervisor's exit, so reparenting is faked
+  or blocked — the supervisor is not used (hardened in phase 3.5, R4-1: a do-nothing fake, or one
+  that merely hard-codes the expected status, fails the probe). The probe establishes **behavior,
+  not trust**: whoever can write the supervisor path can imitate all three observations, and
+  nothing here authenticates the binary's origin against a same-user attacker — that would require
+  OS-level isolation. The supervisor is either the binary built into the repository tree or one
+  compiled on demand from the packaged `src/executor/supervisor.c` for the current host and cached
+  (phase 3.5, R5-1). Residuals: the verifier-side `/proc` tracker still samples every 100 ms and can
   miss a descendant forked between samples in fallback mode; a process that exits and is reaped
   between the check's death and the supervisor's sweep is simply gone (harmless); the supervisor
   cannot constrain what the check does *while it runs*; and **a hostile check can kill the supervisor
@@ -60,15 +63,28 @@ sandbox.** The words "verified", "receipt" and "PASS" never imply isolation.
   cleanup cannot be claimed. This is inside the no-sandbox boundary: a check with full user
   permissions can do the same to the verifier. Same-user cleanup can never be robust against
   same-user hostile code without OS isolation (namespaces/containers).
-- **Fallback mode ("process-group-only"):** non-Linux, no C compiler, `CHECKDOCKET_NO_SUPERVISOR=1`,
-  a failed supervisor format check, or a failed runtime subreaper probe. Process-group kill plus the
+- **Fallback mode ("process-group-only"):** non-Linux, no C compiler (the on-demand supervisor
+  build is then impossible), `CHECKDOCKET_NO_SUPERVISOR=1`, a failed strict supervisor validation,
+  a failed on-demand build, or a failed runtime subreaper probe. Process-group kill plus the
   100 ms `/proc` tracker; detached descendants that outlive a check may survive. The receipt says
   which mode ran (`runner.processCleanup`) and the limitation line carries the concrete reason.
-- **Verifier death:** `SIGINT`/`SIGTERM` are handled and tested. If the verifier is `SIGKILL`ed
-  (or stalls) mid-run under the supervisor, the backstop timeout still terminates the check and
-  sweeps, and the supervisor exits 124 (tested). In fallback mode, children are left to end on
-  their own. If the *supervisor* itself dies by a signal, the receipt records `run.supervisor-killed`
-  and no cleanup claim is made.
+- **Executable validation vs. execution (R1-2 residual race):** the strict format gate runs before
+  the spawn, on a path. Under supervision the window is closed — the supervisor opens the file,
+  validates the format through that same descriptor and `fexecve()`s it, so what was validated is
+  byte-for-byte what the kernel executes (a shebang *interpreter* is still resolved by the kernel
+  at exec time, and PATH candidates are searched by path before the winning descriptor is opened).
+  In unsupervised fallback mode libuv spawns by path via `execvp`, so a file replaced between
+  validation and spawn could in principle be `ENOEXEC`-rejected and then shell-wrapped; strict
+  validation narrows this window but cannot close it from userspace. Do not read pre-spawn
+  validation as atomic execution verification.
+- **Verifier death:** `SIGINT`, `SIGTERM`, `SIGHUP` and `SIGQUIT` are handled and tested: the run
+  stops gracefully, a receipt is written (the `run.interrupted` finding names the initiating
+  signal) and the CLI exits 3. No guarantee is made for other signals. If the verifier is
+  `SIGKILL`ed (or stalls) mid-run under the supervisor, the backstop timeout still terminates the
+  check and sweeps, and the supervisor exits 124 (tested); the verifier's scratch directory leaks
+  in that case (documented). In fallback mode, children are left to end on their own. If the
+  *supervisor* itself dies by a signal, the receipt records `run.supervisor-killed` and no cleanup
+  claim is made.
 
 ## What would move the boundary
 
