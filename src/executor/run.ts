@@ -204,6 +204,17 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
     };
     let timer: NodeJS.Timeout | undefined;
 
+    // Execution paths (R1-1/R1-2):
+    // - Supervised (Linux default): the supervisor opens the candidate itself,
+    //   validates its format through that descriptor and fexecve()s the same
+    //   descriptor — no execvp, no /bin/sh fallback, and no path-based
+    //   validation/execution race for the executed file.
+    // - Unsupervised (fallback mode): libuv spawns via execvp. The format
+    //   validation done earlier (schedule.resolveExecutable) is pre-spawn and
+    //   NOT atomic with the exec: a file replaced in that window could be
+    //   ENOEXEC-rejected and then shell-wrapped by glibc's fallback. This is
+    //   a documented residual limitation (docs/trust-boundary.md, R1-2); the
+    //   strict ELF validation narrows it but cannot close it from userspace.
     try {
       child = spawn(
         supervisor ?? request.executable,

@@ -92,8 +92,17 @@ async function main(argv: string[]): Promise<number> {
   if (configFrom !== "worktree" && configFrom !== "base")
     throw new UsageError("--config-from must be worktree or base");
   const abort = new AbortController();
-  const onSignal = () => abort.abort();
-  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP"] as const) process.on(signal, onSignal);
+  let interruptedBy: string | null = null;
+  const onSignal = (signal: NodeJS.Signals) => {
+    interruptedBy ??= signal; // first initiating signal wins; later ones are redundant
+    abort.abort();
+  };
+  // SIGINT/SIGTERM/SIGHUP/SIGQUIT: graceful stop — the running check is
+  // terminated, a receipt is written (run.interrupted names the signal) and we
+  // exit 3 (INCOMPLETE). SIGKILL cannot be caught; if the verifier dies that
+  // way the supervisor backstop still enforces the check time limit (see
+  // docs/trust-boundary.md). No guarantee is made for signals beyond these.
+  for (const signal of ["SIGINT", "SIGTERM", "SIGHUP", "SIGQUIT"] as const) process.on(signal, onSignal);
 
   const { receipt, receiptPath } = await verify({
     cwd,
@@ -103,6 +112,10 @@ async function main(argv: string[]): Promise<number> {
     execute: values.execute ?? false,
     skip: values.skip ?? [],
     signal: abort.signal,
+    // Getter, not a snapshot: the signal arrives after verify() is called.
+    get interruptedBy() {
+      return interruptedBy;
+    },
     onPlan: (config) => {
       const list = config.verification.checks
         .map((c) => `  - ${c.id}: ${JSON.stringify([c.executable, ...c.args])}`)

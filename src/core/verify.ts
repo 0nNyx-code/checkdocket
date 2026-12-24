@@ -32,6 +32,9 @@ export interface VerifyOptions {
   execute: boolean;
   skip: string[];
   signal?: AbortSignal;
+  /** The signal that triggered the abort, if any (R3-1 attribution). Read
+   *  lazily when the finding is produced, so callers may pass a getter. */
+  interruptedBy?: string | null;
   /** Called once, before anything runs. */
   onPlan?: (config: Config) => void;
 }
@@ -167,7 +170,12 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
   }
   for (const c of checks) if (c.finding) findings.push(c.finding);
   if (options.signal?.aborted) {
-    findings.push({ ruleId: "run.interrupted", severity: "incomplete", message: "The run was interrupted." });
+    const by = options.interruptedBy;
+    findings.push({
+      ruleId: "run.interrupted",
+      severity: "incomplete",
+      message: by ? `The run was interrupted by ${by}.` : "The run was interrupted.",
+    });
   }
 
   const cleanup = resolveCleanup();

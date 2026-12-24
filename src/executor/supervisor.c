@@ -26,12 +26,31 @@
  * and backstop die with us. Callers must not promise cleanup in that case —
  * the verifier records run.supervisor-killed when it observes this.
  *
+ * Execution (R1-1, phase 3.4 review): the command is executed WITHOUT glibc's
+ * execvp, whose ENOEXEC fallback would hand a malformed file's raw contents to
+ * /bin/sh. Instead we resolve the name ourselves (a name containing '/' is
+ * used directly; a bare name is searched through PATH, empty entries meaning
+ * the cwd, like execvp), open the first candidate that opens, check its format
+ * through that same descriptor (ELF magic, or a shebang with a non-empty
+ * interpreter), and fexecve() that descriptor. fexecve never falls back: a
+ * malformed ELF (truncated, wrong architecture, ELF magic + shell payload)
+ * fails with ENOEXEC and is reported as an error, never interpreted by a
+ * shell. Executing through the already-validated descriptor also closes the
+ * path-based validation/execution race (R1-2) for the executed file: what we
+ * validated is byte-for-byte what the kernel executes. Residual: a shebang
+ * interpreter is resolved by the kernel at exec time, and PATH candidates
+ * after the first unopenable one are not tried once one opens (first-openable
+ * wins; a failure there is a hard error, not a silent fallback).
+ *
  * Exit:  command's exit code; 128+signal if signalled; 124 backstop timeout
- *        (we killed the command ourselves at the timeout); 2 usage; 70 internal.
+ *        (we killed the command ourselves at the timeout); 2 usage;
+ *        126 found but not executable (format refused, EACCES, kernel
+ *        rejection); 127 not found; 70 internal.
  */
 #define _GNU_SOURCE
 #include <dirent.h>
 #include <errno.h>
+#include <fcntl.h>
 #include <signal.h>
 #include <stdio.h>
 #include <stdlib.h>
@@ -44,6 +63,8 @@
 #ifndef PR_SET_CHILD_SUBREAPER
 #define PR_SET_CHILD_SUBREAPER 36
 #endif
+
+extern char **environ;
 
 static volatile sig_atomic_t got_signal = 0;
 static pid_t child_pgid = -1;
@@ -97,6 +118,119 @@ static void sweep(void) {
   }
 }
 
+/* Format gate through the candidate's own descriptor: ELF magic, or a shebang
+ * with a non-empty interpreter token. Returns 0 when the format is
+ * recognizable, -1 with errno set otherwise. The kernel remains the authority
+ * on ELF validity: fexecve on a malformed ELF fails with ENOEXEC and is
+ * reported, never shell-wrapped. A directory passes open() but fails the read
+ * below (EISDIR), which is also an error. */
+static int format_ok(int fd) {
+  char buf[512];
+  ssize_t n = pread(fd, buf, sizeof buf, 0);
+  if (n < 0) {
+    errno = EACCES; /* unreadable candidate */
+    return -1;
+  }
+  if (n >= 4 && (unsigned char)buf[0] == 0x7f && (unsigned char)buf[1] == 'E' && (unsigned char)buf[2] == 'L' &&
+      (unsigned char)buf[3] == 'F')
+    return 0;
+  if (n >= 2 && buf[0] == '#' && buf[1] == '!') {
+    ssize_t i = 2;
+    if (i < n && buf[i] == '-') i++; /* single optional-argument dash */
+    while (i < n && (buf[i] == ' ' || buf[i] == '\t')) i++;
+    if (i < n) return 0; /* non-empty interpreter token follows */
+    errno = ENOEXEC; /* bare "#!": no interpreter */
+    return -1;
+  }
+  errno = ENOEXEC; /* no recognized format; refusing the implicit shell fallback */
+  return -1;
+}
+
+/* execvp replacement with NO shell fallback (R1-1). Resolves `name` (directly
+ * when it contains '/', otherwise through PATH from environ, empty entries
+ * meaning the cwd), opens the first candidate that opens, gates its format
+ * through that descriptor and fexecve()s it. The first-openable candidate
+ * wins: a failure there is a hard error, never a silent move to another file.
+ * Returns only on failure: 0 on success (unreachable), or the errno to report.
+ * `found` is set to 1 when at least one candidate existed but could not be
+ * executed (vs. nothing found at all). */
+static int exec_no_fallback(const char *name, char *const argv[], int *found) {
+  *found = 0;
+  char path[4096];
+  const char *pathenv = NULL;
+  for (char **e = environ; *e != NULL; e++) {
+    if (strncmp(*e, "PATH=", 5) == 0) {
+      pathenv = *e + 5;
+      break;
+    }
+  }
+  if (strchr(name, '/') != NULL) {
+    /* NOTE: no O_CLOEXEC here. On Linux 6.1, fexecve() on an O_CLOEXEC
+     * descriptor fails with ENOENT for shebang scripts (the kernel closes the
+     * descriptor too early in the script exec path); ELF is unaffected. We
+     * close the fd explicitly on every error path instead; on success the fd
+     * dies with the process image. */
+    int fd = open(name, O_RDONLY | O_NOCTTY);
+    if (fd < 0) {
+      if (errno != ENOENT) *found = 1; /* existed but could not be opened: 126, not 127 */
+      return errno;
+    }
+    if (format_ok(fd) != 0) {
+      int err = errno;
+      close(fd);
+      *found = 1;
+      return err;
+    }
+    fexecve(fd, argv, environ);
+    int err = errno;
+    close(fd);
+    *found = 1;
+    return err;
+  }
+  /* PATH search. */
+  const char *p = pathenv ? pathenv : "";
+  size_t plen = strlen(p);
+  size_t start = 0;
+  int last_err = ENOENT;
+  for (;;) {
+    const char *entry_end = memchr(p + start, ':', plen - start);
+    size_t end = entry_end ? (size_t)(entry_end - p) : plen;
+    size_t elen = end - start;
+    if (elen == 0) {
+      snprintf(path, sizeof path, "%s", name); /* empty PATH entry = cwd, like execvp */
+    } else {
+      if (elen >= sizeof path - 1) {
+        start = end + 1;
+        if (!entry_end) break;
+        continue;
+      }
+      memcpy(path, p + start, elen);
+      path[elen] = '/';
+      snprintf(path + elen + 1, sizeof path - elen - 1, "%s", name);
+    }
+    int fd = open(path, O_RDONLY | O_NOCTTY); /* no O_CLOEXEC: see the direct-path note */
+    if (fd < 0) {
+      if (errno != ENOENT) last_err = errno; /* remember EACCES etc. over plain misses */
+    } else {
+      if (format_ok(fd) != 0) {
+        int err = errno;
+        close(fd);
+        *found = 1;
+        return err;
+      }
+      fexecve(fd, argv, environ);
+      int err = errno;
+      close(fd);
+      *found = 1;
+      return err;
+    }
+    start = end + 1;
+    if (!entry_end) break;
+  }
+  if (*found == 0 && last_err != ENOENT) return last_err;
+  return ENOENT;
+}
+
 int main(int argc, char **argv) {
   long timeout_ms = -1;
   int start = 1;
@@ -140,9 +274,17 @@ int main(int argc, char **argv) {
   }
   if (pid == 0) {
     setpgid(0, 0); /* own process group, pgid == our pid */
-    execvp(argv[start], argv + start);
-    fprintf(stderr, "cd-supervisor: exec %s: %s\n", argv[start], strerror(errno));
-    _exit(127);
+    int found = 0;
+    int err = exec_no_fallback(argv[start], argv + start, &found);
+    /* Shell-conventional codes: 127 not found, 126 found but not executable.
+     * ENOEXEC here means the kernel (or our format gate) rejected the file's
+     * contents as an executable — we refuse to run them through a shell. */
+    if (err == ENOENT && !found) {
+      fprintf(stderr, "cd-supervisor: exec %s: %s\n", argv[start], strerror(err));
+      _exit(127);
+    }
+    fprintf(stderr, "cd-supervisor: exec %s: %s\n", argv[start], strerror(err));
+    _exit(126);
   }
   child_pgid = pid;
 
