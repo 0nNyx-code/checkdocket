@@ -4,7 +4,7 @@ The assets are the user's machine and secrets, and the honesty of the verdict. T
 
 | Threat | Mitigation | What remains |
 | --- | --- | --- |
-| Malicious repository config | Nothing runs without `--execute`; commands are listed first; strict schema; no implicit shell (executables format-checked: ELF or shebang only); `--config-from base` | With `--execute` the config can run anything as you, including `bash -c`. It can request secrets with `passEnv`. |
+| Malicious repository config | Nothing runs without `--execute`; commands are listed first; strict schema; no implicit shell (executables strictly validated — ELF class/version/`e_type`/`e_machine` vs. host, or a shebang with a non-empty interpreter — and the supervisor executes via `fexecve` on the validated descriptor, with no `execvp`/`/bin/sh` fallback); `--config-from base` | With `--execute` the config can run anything as you, including `bash -c`. It can request secrets with `passEnv`. |
 | Config weakened by the change under test | `policy.config-changed` warning; `--config-from base` | The warning does not change the verdict. Tests and scripts themselves can be weakened and are not detected. |
 | Malicious test or build scripts | Filtered environment, temporary `HOME`, time limits, process-tree cleanup | No sandbox. Scripts can read and write your files, use the network, read `/proc/<pid>/environ` of the verifier, and rewrite receipts. A SIGKILLed verifier leaves children to their own limits. |
 | Untrusted pull requests | No CI integration shipped yet | Running this on untrusted code needs a disposable machine with no secrets. Never use `pull_request_target` or a persistent self-hosted runner for it. |

@@ -17,3 +17,6 @@ Nothing here is implemented. Order follows user need, not ambition.
    on hosts that allow it, (c) `PR_SET_PDEATHSIG` via a small launcher for the verifier-death case.
    None is implemented; until one is, docs/trust-boundary.md is the complete truth.
 8. macOS testing.
+9. Supervisor cache hardening: DONE (phase 3.6.1, 2026-12-24) — permission/ownership validation,
+   umask-independent binary modes, safe entry recovery (no recursive deletion), honest fallbacks
+   for unusable cache locations. See docs/phase-3.6.1-remediation-report.md.

@@ -8,7 +8,7 @@ Schema: [`schemas/verification-receipt.v1.schema.json`](../schemas/verification-
 | `run` | id, `startedAt`, `durationMs`, `executionRequested`, `verdict` |
 | `subject` | repository, `baseRef`, `baseCommit`, `mergeBase`, `headCommit`, `dirty`, `diffSha256`, `changedFiles[{path,status}]` |
 | `policy` | config path, `source` (`worktree` or `base`), SHA-256 |
-| `runner` | OS, architecture, Node version of the verifier; `processCleanup`: `subreaper-supervisor` or `process-group-only`, decided once per process from the supervisor's presence (packaged, or compiled on demand from the packaged source and cached), strict ELF validation, and a runtime behavior probe (optional for older receipts) |
+| `runner` | OS, architecture, Node version of the verifier; `processCleanup`: `subreaper-supervisor` or `process-group-only`, decided once per process from the supervisor's presence (packaged, or compiled on demand from the packaged source and cached), strict ELF validation, cache location/entry permission-and-ownership validation (phase 3.6.1: unsafe or unusable cache locations/entries degrade to `process-group-only` with an honest, path-redacted reason instead of aborting the run), and a runtime behavior probe (optional for older receipts) |
 | `checks[]` | id, name, required, status, executable, args, working directory, start, duration, exit code, signal, `stdout`/`stderr`, reason, log files |
 | `findings[]` | `ruleId`, `severity`, message, optional path |
 | `limitations[]` | what the receipt does not cover |

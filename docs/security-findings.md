@@ -105,3 +105,37 @@ Test count after phase 3.5: 105 (78 + 27). Clean-clone runs on Node 22.24.0 / 24
 (105/105 each, npm 10.9.9 / 11.21.3 / 12.2.2). The 15-scenario adversarial probe, lint, typecheck,
 secret scan and zombie/scratch scans were re-run against this build (report §7). Nothing was
 published, pushed, registered, or merged; branch `phase-3-remediation` only.
+
+
+## Phase 3.6 review → Phase 3.6.1 remediation (2026-12-24)
+
+The independent Phase 3.6 final review (owner-commissioned; report at
+`/workspace/proj/checkdocket-phase-3.6-final-review.md`, outside the repo) reviewed HEAD
+`cb65610` and confirmed the phase-3.5 runtime and distribution work — no Critical/High findings —
+but found three Medium issues, all in the on-demand supervisor cache tier introduced by phase 3.5.
+Status after phase 3.6.1 (see `docs/phase-3.6.1-remediation-report.md` for the full before/after
+and evidence; implementation commit `9a4dbea`):
+
+| # | Review finding | Severity | Final status | Evidence |
+| --- | --- | --- | --- | --- |
+| F-36-01 | Unwritable cache directory aborted verification with `Internal error` (exit 5, **no receipt**, scratch leak): `mkdirSync` in `tryCompile` sat outside the error boundary despite a "never throws" contract | Medium | **Fixed.** Every cache-tier filesystem operation is guarded and reported as a reason; `resolveCleanup()` has a defense-in-depth outer catch so ANY unexpected failure degrades to an honest `process-group-only` receipt instead of aborting the run. Receipt reasons keep the errno but redact absolute verifier paths. Regression: read-only cache dir, missing parents, non-creatable path. | `tests/integration/cache-security.test.ts` (F-36-01 ×2); manual reproduction in the report §6 |
+| F-36-02 | A directory at the binary cache-entry path crashed with `EISDIR` (`rmSync` throws on directories; `force` only suppresses `ENOENT`): exit 5, **no receipt** | Medium | **Fixed.** Entry type is inspected via `lstat` before anything is touched: empty directory → non-recursive `rmdir` + safe rebuild; non-empty directory → refused, left untouched (the cache tier performs **no recursive deletion**); symlink → unlinked (target preserved) + rebuild; regular file → removed only when invalid/unsafe. Regression: empty dir, non-empty dir (content survives), symlink, corrupt file, valid reuse. | `cache-security.test.ts` (F-36-02 ×4) |
+| F-36-03 | Unsafe cache permissions silently accepted: a `0777` cache entry was used as-is; on a `umask 000` host the compiled binary itself was world-writable — a cross-user supervisor-replacement vector on shared hosts | Medium | **Fixed.** Directories checkdocket creates are `0700`; compiled binaries are explicitly `chmod 0755` (umask-independent); cache root and entries are validated for ownership (uid) and mode — group/other-writable, foreign-owned, or owner-non-executable entries/locations are refused (rebuilt or honest fallback), never silently accepted; the effective entry is re-validated after install and before execution. Scope is honest: POSIX checks against other users/misconfiguration on the Linux-only tier; **not** protection against a same-user attacker, and the behavior probe remains a behavior check, not an authenticity check. Regression: 0777, 0666, group-writable dir, umask 000. | `cache-security.test.ts` (F-36-03 ×4) |
+| F-36-04 | Interrupted compilation left `*.tmp` litter in the cache | Informational | **Fixed.** Stale `*.tmp` files (>1 h, matching checkdocket's own pattern) are swept after a successful install; unrelated cache content is never touched. | `cache-security.test.ts` (lifecycle sweep) |
+| F-36-06 | Probe-failure reason conflated spawn errors (EACCES) with behavioral failures | Informational | **Partially addressed.** The 0666/no-owner-exec case is now rejected *before* the probe (rebuilt), so the most common spawn-error trigger no longer produces the misleading reason; the generic probe wording is unchanged (API stability for existing tests). | code + `cache-security.test.ts` (0666) |
+| F-36-07 | Doc staleness: `reviewer-handoff.md`/`threat-model.md` pre-3.5 "format-checked … can never" wording; `implementation-status.md` "52 tests" | Informational | **Fixed.** Wording updated to the strict-validation/fallback-free contracts; counts corrected (119). | docs diff in commit 2 |
+| F-36-08 | Relative `CHECKDOCKET_CACHE_DIR` is cwd-relative; a cache inside the verified repo trips `subject.changed-during-run` | Informational | **Documented.** README + trust-boundary now state: absolute paths, outside the repository. Behavior unchanged (relative still resolves against cwd). | docs diff |
+| F-36-09 | `format_ok()` overwrote the kernel errno with `EACCES` on read failure | Informational | **Fixed.** The kernel errno (EISDIR, EIO, …) is preserved; `EACCES` is only a fallback when none was set. | `src/executor/supervisor.c` |
+
+Also corrected in the 3.6.1 report (attribution, not code): the phase-3.6 review attributed two
+scratch-directory leaks to the F-36-01/F-36-02 crash paths; re-reproduction at `cb65610` shows
+crashes do **not** leak scratch (`runChecks`' `finally` cleans up even when the exception
+propagates) — the observed leaks came from uncatchable verifier death (SIGKILL / interrupted
+builds), the already-documented limitation.
+
+Test count after phase 3.6.1: 119 (105 + 14 cache-security). Clean-clone runs on Node 22.24.0 /
+24.24.0 / 26.15.1 (119/119 each, npm 10.9.9 / 11.21.3 / 12.2.2); tarball pack → fresh-prefix
+install → real `verify --execute` re-verified on all three npm versions, with and without
+`--ignore-scripts`; 15-scenario adversarial probe, lint, typecheck, secret scan and
+process/zombie/scratch scans re-run (report §7/§9). Nothing was published, pushed, registered, or
+merged; branch `phase-3-remediation` only. No security certification is claimed.

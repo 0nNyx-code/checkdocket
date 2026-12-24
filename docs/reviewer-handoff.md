@@ -10,8 +10,9 @@ checks only when the user passes `--execute`, and records exactly what ran and w
 Internal working name; unpublished. Start with README.md, then docs/architecture.md.
 Distribution: the npm tarball ships the compiled CLI (consumers need Node + Git only); the native
 subreaper supervisor is compiled on the host on first use and cached (README, "Install from
-source"). Phase 3.4/3.5 review findings and their remediation:
-`/workspace/proj/checkdocket-phase-3.4-final-review.md` and `docs/phase-3.5-remediation-report.md`.
+source"). Independent review findings and their remediation: phase 3.4
+(`/workspace/proj/checkdocket-phase-3.4-final-review.md` → `docs/phase-3.5-remediation-report.md`),
+phase 3.6 (`/workspace/proj/checkdocket-phase-3.6-final-review.md` → `docs/phase-3.6.1-remediation-report.md`).
 
 ## 2. Getting started (5 minutes)
 
@@ -19,7 +20,7 @@ source"). Phase 3.4/3.5 review findings and their remediation:
 npm ci
 npm run build
 node dist/src/cli/main.js --help
-npm run check        # lint + typecheck + build + 105 tests (needs Git and python3)
+npm run check        # lint + typecheck + build + 119 tests (needs Git and python3)
 ```
 
 Manual smoke test:
@@ -47,7 +48,7 @@ should call `verify()` directly.
 1. No verdict better than its evidence: `PASS` requires every required check to have run and passed.
    Missing/skipped/blocked required evidence yields `INCOMPLETE`/`BLOCKED`/`FAIL`, never `PASS`.
 2. No execution without `--execute`.
-3. No implicit shell: arguments are literal (spawn with `shell: false`), and executables are format-checked before spawn (ELF or `#!` shebang only) so glibc's execvp ENOEXEC `/bin/sh` fallback can never reinterpret a format-less file. A shebang script runs under its shebang interpreter by design — that is explicit, not the hidden fallback.
+3. No implicit shell: arguments are literal (spawn with `shell: false`). Executables are strictly validated before spawn (ELF class/version/`e_type`/`e_machine` vs. host, or a shebang with a non-empty interpreter); under supervision the check runs via `fexecve` on the descriptor the supervisor validated — `execvp`/`/bin/sh` fallback is not used at all on that path. Unsupervised fallback mode keeps a documented residual race (validation is by path and not atomic with exec; see docs/trust-boundary.md R1-2). A shebang script runs under its shebang interpreter by design — that is explicit, not the hidden fallback.
 4. confinement: working directories and relative executables cannot leave the repository.
 5. Environment allowlist for children; `passEnv` values redacted in assignments at any length, bare
    values of 6+ characters redacted everywhere.
@@ -71,6 +72,10 @@ SIGKILLed verifier leaves its children to their own time limits.
   `NODEBIN=$(command -v node) python3 tests/adversarial/probe.py`.
 - `tests/integration/cli.test.ts`: 30+ end-to-end cases including stale-bytecode false PASS,
   detached grandchildren, forged receipts, hidden paths, local excludes.
+- `tests/integration/cache-security.test.ts`: 14 cases for the on-demand supervisor cache tier
+  (phase 3.6.1): read-only/non-creatable cache dirs, directories at the entry path, symlinked and
+  corrupt entries, 0777/0666 entries, group-writable cache dirs, umask 000, six concurrent
+  first-use builds, missing compiler, interrupted compilation, stale-tmp sweep.
 - The probe found the two issues fixed in commit cc618f5 (PATH shadowing, info/exclude silence);
   see docs/security-findings.md for the full table with reproductions.
 
@@ -79,7 +84,9 @@ SIGKILLed verifier leaves its children to their own time limits.
 1. Verdict logic (`src/receipts/verdict.ts`) and anything that could yield PASS without evidence.
 2. The Git change manifest (`src/git/inspect.ts`): can a change hide from it beyond documented
    ignore mechanisms?
-3. Executor bounds and cleanup (`src/executor/`), especially the `/proc` tracker races.
+3. Executor bounds and cleanup (`src/executor/`), especially the `/proc` tracker races and the
+   supervisor cache tier (`supervisorMode.ts`): permission/ownership validation, atomicity of
+   install, and fallback honesty.
 4. Redaction completeness (`src/utils/redact.ts`) at truncation boundaries.
 5. Config validation escapes (`src/config/load.ts`, schema).
 
