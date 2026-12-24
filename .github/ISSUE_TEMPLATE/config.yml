@@ -1,0 +1,11 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Security vulnerability
+    url: https://github.com/YOUR_GITHUB_HANDLE/checkdocket/security/advisories/new
+    about: Report security issues privately (enable GitHub private vulnerability reporting first — see SECURITY.md). Never file security bugs as public issues.
+  - name: Question / usage help
+    url: https://github.com/YOUR_GITHUB_HANDLE/checkdocket/discussions
+    about: Usage questions and receipt-interpretation help (enable Discussions first — see SUPPORT.md).
+  - name: Documentation map
+    url: https://github.com/YOUR_GITHUB_HANDLE/checkdocket/blob/HEAD/README.md#documentation
+    about: "Start here: README, docs/trust-boundary.md, docs/receipt-format.md, docs/TROUBLESHOOTING.md."
