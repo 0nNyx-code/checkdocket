@@ -1,8 +1,6 @@
 <p align="center">
-  <img src="assets/logo.svg" alt="checkdocket" width="96" height="96">
+  <img src="assets/logo.jpg" alt="checkdocket — turn a software change into a reviewable verification receipt" width="800">
 </p>
-
-# checkdocket
 
 Turn a software change into a reviewable verification receipt.
 
