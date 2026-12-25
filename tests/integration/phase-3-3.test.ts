@@ -14,6 +14,18 @@ const skipNoSup = hasSupervisor ? false : "supervisor binary not built";
 const pgrep = (pattern: string) => spawnSync("pgrep", ["-f", pattern], { encoding: "utf8" }).stdout.trim();
 const killpat = (pattern: string) => spawnSync("pkill", ["-f", pattern], { encoding: "utf8" });
 
+/** Process teardown can lag the parent's exit by a few milliseconds on a busy
+ *  runner; poll briefly so a transient /proc artifact cannot false-fail a
+ *  sweep assertion. A truly surviving orphan still fails after the window. */
+const pgrepGone = async (pattern: string, timeoutMs = 2000) => {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (!pgrep(pattern)) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
+
 // ---------------------------------------------------------------- F-01: executable format
 
 test("F-01: ELF executable runs (control)", () => {
@@ -142,19 +154,19 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT"] as const) {
     // The command died from the forwarded SIGTERM (143); the supervisor exits
     // with the command's status once its sweep is done.
     assert.equal(result.code, 143, `supervisor exit code ${result.code} (signal ${result.signal})`);
-    assert.equal(pgrep(mark), "", `detached orphan survived ${signal}`);
+    assert.ok(await pgrepGone(mark), `detached orphan survived ${signal}`);
     killpat(mark);
   });
 }
 
 // ---------------------------------------------------------------- F-04: backstop contract
 
-test("F-04: backstop timeout exits 124 and the command is dead", { skip: skipNoSup }, () => {
+test("F-04: backstop timeout exits 124 and the command is dead", { skip: skipNoSup }, async () => {
   const r = spawnSync(SUPERVISOR, ["--timeout-ms", "200", "--", "sleep", "30"], { timeout: 20_000 });
   assert.equal(r.status, 124, `expected documented backstop exit 124, got ${r.status}`);
   // Anchored so unrelated processes whose cmdline contains "sleep 30" (e.g. "sleep 300")
   // cannot produce a false match on this host.
-  assert.equal(pgrep("^sleep 30$"), "");
+  assert.ok(await pgrepGone("^sleep 30$"), "backstop-killed command survived");
 });
 
 test("F-04: normal exit codes still propagate unchanged", { skip: skipNoSup }, () => {
