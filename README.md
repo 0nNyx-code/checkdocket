@@ -6,6 +6,17 @@
 
 Turn a software change into a reviewable verification receipt.
 
+<p align="center">
+  <a href="https://github.com/0nNyx-code/checkdocket/actions/workflows/ci.yml"><img src="https://github.com/0nNyx-code/checkdocket/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="https://github.com/0nNyx-code/checkdocket/releases"><img src="https://img.shields.io/github/v/release/0nNyx-code/checkdocket" alt="Release"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/github/license/0nNyx-code/checkdocket" alt="License: Apache-2.0"></a>
+  <img src="https://img.shields.io/badge/node-%E2%89%A522-brightgreen" alt="Node ≥ 22">
+</p>
+
+![checkdocket in action: verify --execute runs a configured check and assembles a verification receipt](assets/demo.gif)
+
+▶ [Watch the 25.6 s launch film](https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4) (1080p MP4)
+
 > **Status:** early alpha (0.2.0). `checkdocket` is an **internal working name**; the npm package is not published or registered. The repository is public; install from source (below).
 
 "All tests pass" is a claim. checkdocket records what was examined (base, head, diff hash, changed files), which configured checks actually ran, how each one ended, and what is still unknown — as a JSON receipt plus a Markdown report. It works the same whether a person or a coding agent wrote the change, calls no AI model, and sends nothing over the network itself.
@@ -216,6 +227,7 @@ Common errors, what they mean, and how to fix them: [docs/TROUBLESHOOTING.md](do
 | Document | Purpose |
 | --- | --- |
 | [README.md](README.md) | This file: overview, install, quick start, configuration, limitations |
+| [AGENTS.md](AGENTS.md) | Guide for AI coding agents: commands, layout, invariants, gotchas |
 | [docs/architecture.md](docs/architecture.md) | Internal design, flow, decisions |
 | [docs/trust-boundary.md](docs/trust-boundary.md) | What `--execute` means; what is and is not enforced |
 | [docs/threat-model.md](docs/threat-model.md) | Threats, mitigations, residuals |
