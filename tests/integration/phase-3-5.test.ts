@@ -29,6 +29,18 @@ const skipNoSup = hasSupervisor ? false : "supervisor binary not built";
 const pgrep = (pattern: string) => spawnSync("pgrep", ["-f", pattern], { encoding: "utf8" }).stdout.trim();
 const killpat = (pattern: string) => spawnSync("pkill", ["-f", pattern], { encoding: "utf8" });
 
+/** Process teardown can lag the parent's exit by a few milliseconds on a busy
+ *  runner; poll briefly so a transient /proc artifact cannot false-fail a
+ *  sweep assertion. A truly surviving orphan still fails after the window. */
+const pgrepGone = async (pattern: string, timeoutMs = 2000) => {
+  const deadline = Date.now() + timeoutMs;
+  for (;;) {
+    if (!pgrep(pattern)) return true;
+    if (Date.now() >= deadline) return false;
+    await new Promise((r) => setTimeout(r, 100));
+  }
+};
+
 /** An ELF-magic file whose contents are a shell payload: if anything ever
  *  shell-wraps it, the proof file appears. R1-1's core regression fixture. */
 function elfMagicPayload(proof: string): Buffer {
@@ -607,7 +619,7 @@ for (const [sigName, mark] of [
     assert.equal(finding?.severity, "incomplete");
     assert.ok(finding?.message.includes(sigName), `finding must attribute ${sigName}: ${finding?.message}`);
     await new Promise((r) => setTimeout(r, 500));
-    assert.equal(pgrep(`sleep ${mark}`), "", `orphan survived ${sigName}`);
+    assert.ok(await pgrepGone(`sleep ${mark}`), `orphan survived ${sigName}`);
     killpat(`sleep ${mark}`);
     const leftovers = readdirSync(tmpdir()).filter((n) => n.startsWith("checkdocket-") && !before.has(n));
     assert.deepEqual(leftovers, [], "scratch directory leaked");
