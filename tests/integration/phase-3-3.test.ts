@@ -152,7 +152,9 @@ for (const signal of ["SIGTERM", "SIGINT", "SIGHUP", "SIGQUIT"] as const) {
 test("F-04: backstop timeout exits 124 and the command is dead", { skip: skipNoSup }, () => {
   const r = spawnSync(SUPERVISOR, ["--timeout-ms", "200", "--", "sleep", "30"], { timeout: 20_000 });
   assert.equal(r.status, 124, `expected documented backstop exit 124, got ${r.status}`);
-  assert.equal(pgrep("sleep 30"), "");
+  // Anchored so unrelated processes whose cmdline contains "sleep 30" (e.g. "sleep 300")
+  // cannot produce a false match on this host.
+  assert.equal(pgrep("^sleep 30$"), "");
 });
 
 test("F-04: normal exit codes still propagate unchanged", { skip: skipNoSup }, () => {
