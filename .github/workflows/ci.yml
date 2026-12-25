@@ -135,7 +135,7 @@ jobs:
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks version
       - name: Scan (working tree + full git history)
-        run: ./gitleaks detect --no-banner --redact --exit-code
+        run: ./gitleaks detect --no-banner --redact --exit-code 1
 
   audit:
     name: dependency audit

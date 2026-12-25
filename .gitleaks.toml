@@ -1,0 +1,18 @@
+# Gitleaks configuration for checkdocket's CI secret scan.
+# Extends the default rule set; adds narrowly scoped allowlists for known
+# false positives (test fixtures that contain obviously fake credentials).
+
+title = "checkdocket"
+
+[extend]
+useDefault = true
+
+# The redaction unit test contains a fake API-key fixture ("abcdef123456")
+# used to assert that redact() scrubs credential-looking assignments.
+# It is not a credential. The value is also assembled at runtime in the
+# test source; this allowlist exists for the pre-fix commit in history.
+[[allowlists]]
+description = "Fake credential fixture in the redaction unit test"
+paths = [
+  '''tests/unit/redact\.test\.ts''',
+]
