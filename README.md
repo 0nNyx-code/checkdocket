@@ -6,7 +6,7 @@
 
 Turn a software change into a reviewable verification receipt.
 
-> **Status:** early alpha (0.2.0). `checkdocket` is an **internal working name**; nothing has been published or registered. The project is not yet public.
+> **Status:** early alpha (0.2.0). `checkdocket` is an **internal working name**; the npm package is not published or registered. The repository is public; install from source (below).
 
 "All tests pass" is a claim. checkdocket records what was examined (base, head, diff hash, changed files), which configured checks actually ran, how each one ended, and what is still unknown — as a JSON receipt plus a Markdown report. It works the same whether a person or a coding agent wrote the change, calls no AI model, and sends nothing over the network itself.
 
@@ -42,7 +42,7 @@ The core does not depend on the CLI, so a CI integration can call `verify()` dir
 Needs **Node.js 22+**, **Git**, and **Linux** (macOS is untested; Windows is unsupported for the native supervisor; the CLI itself is cross-platform but untested there).
 
 ```bash
-git clone <path-or-url-of-this-repository> checkdocket
+git clone https://github.com/0nNyx-code/checkdocket.git checkdocket
 cd checkdocket
 npm ci
 npm run build
