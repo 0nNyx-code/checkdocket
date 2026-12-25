@@ -13,7 +13,7 @@ Turn a software change into a reviewable verification receipt.
   <img src="https://img.shields.io/badge/node-%E2%89%A522-brightgreen" alt="Node ≥ 22">
 </p>
 
-![checkdocket in action: verify --execute runs a configured check and assembles a verification receipt](assets/demo.gif)
+![checkdocket in action](assets/demo.gif)
 
 ▶ [Watch the 25.6 s launch film](https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4) (1080p MP4)
 
