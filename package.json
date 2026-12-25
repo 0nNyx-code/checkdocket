@@ -3,6 +3,14 @@
   "version": "0.2.0",
   "private": true,
   "description": "Turn a software change into a reviewable verification receipt",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/0nNyx-code/checkdocket.git"
+  },
+  "bugs": {
+    "url": "https://github.com/0nNyx-code/checkdocket/issues"
+  },
+  "homepage": "https://github.com/0nNyx-code/checkdocket",
   "keywords": [
     "verification",
     "receipt",

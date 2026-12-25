@@ -8,8 +8,11 @@
 #     2. configures npm Trusted Publishing for this repository + workflow
 #        (npmjs.com → package settings → Trusted Publisher: GitHub Actions,
 #        this org/repo, this workflow filename, tag environment if used).
-#   Until then the publish step fails loudly on a tag — which is the correct
-#   signal, not a silent skip.
+#   Until then the publish step is skipped on a tag with a prominent
+#   ::warning:: annotation; the GitHub release (tarball + checksums + notes)
+#   is still created. Once private:true is removed, publish runs and fails
+#   loudly if Trusted Publishing is not configured — the correct signal,
+#   not a silent skip.
 # - `workflow_dispatch` defaults to dry_run=true: it builds, tests, packs,
 #   checksums and smoke-tests WITHOUT creating a release or publishing. Use it
 #   to validate the release path safely. This workflow was validated that way
@@ -139,8 +142,20 @@ jobs:
           } > release/release-notes.md
           test -s release/release-notes.md
 
-      - name: npm publish (Trusted Publishing, OIDC, provenance)
+      - name: Check npm publish gating (private flag)
         if: startsWith(github.ref, 'refs/tags/') && env.DRY_RUN != 'true'
+        id: publish_gate
+        run: |
+          set -euo pipefail
+          if node -e "process.exit(require('./package.json').private ? 1 : 0)"; then
+            echo "publish=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "publish=false" >> "$GITHUB_OUTPUT"
+            echo "::warning::npm publish skipped: package.json is private:true. To enable: remove \"private\": true and configure npm Trusted Publishing for this repo + workflow (see header notes)."
+          fi
+
+      - name: npm publish (Trusted Publishing, OIDC, provenance)
+        if: startsWith(github.ref, 'refs/tags/') && env.DRY_RUN != 'true' && steps.publish_gate.outputs.publish == 'true'
         run: npm publish --provenance --access public
         # npm exchanges the job's OIDC token for a short-lived publish token
         # (no NPM_TOKEN secret). Requires the owner-side Trusted Publisher
