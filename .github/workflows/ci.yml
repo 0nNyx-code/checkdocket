@@ -66,7 +66,7 @@ jobs:
           git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm base
           git update-ref refs/remotes/origin/main HEAD
           node "$cli" init
-          node "$cli" verify --execute --format plain > out.txt 2>&1 || { echo "::error::$(tr "\n" " " < out.txt)"; exit 1; }
+          node "$cli" verify --execute --format plain > ../out.txt 2>&1 || { echo "::error::$(tr "\n" " " < ../out.txt)"; exit 1; }
 
   packaging:
     # Real distribution validation (the phase-3.4 review found dry-run-only
