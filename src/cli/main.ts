@@ -5,7 +5,7 @@ import { parseArgs } from "node:util";
 import { AGENTS, installHook, isAgent } from "../commands/agents.js";
 import { stopHook } from "../commands/hook.js";
 import { configValidate, init, loadReceipt } from "../commands/index.js";
-import { freshness } from "../core/freshness.js";
+import { type Freshness, freshness } from "../core/freshness.js";
 import { verify } from "../core/verify.js";
 import { repositoryRoot } from "../git/inspect.js";
 import type { Receipt } from "../receipts/types.js";
@@ -13,6 +13,7 @@ import { EXIT_CODES } from "../receipts/verdict.js";
 import { renderCard } from "../reporters/card.js";
 import { renderHtml } from "../reporters/html.js";
 import { renderMarkdown } from "../reporters/markdown.js";
+import { renderMini, unpushed } from "../reporters/mini.js";
 import { renderPr } from "../reporters/pr.js";
 import { UsageError } from "../utils/errors.js";
 import { CONFIG_NAME, VERSION } from "../utils/meta.js";
@@ -30,10 +31,10 @@ Usage:
   checkdocket init [--force] [--agent claude|codex]
   checkdocket verify [--execute] [--base <ref>] [--skip <check-id>]...
                      [--config <file>] [--config-from worktree|base]
-                     [--format card|plain|json]
-  checkdocket status [--format card|plain|json]
+                     [--format card|mini|plain|json]
+  checkdocket status [--format card|mini|plain|json]
   checkdocket report [--input <receipt.json>]
-                     [--format markdown|json|card|pr|html]
+                     [--format markdown|json|card|mini|pr|html]
   checkdocket config validate [--config <file>]
   checkdocket hook stop [--execute] [--always]     (called by a coding agent)
 
@@ -134,6 +135,13 @@ async function main(argv: string[]): Promise<number> {
   const human = process.stdout.isTTY ? "card" : "plain";
   const style = detectStyle(process.stdout.isTTY === true);
 
+  const columns = process.stdout.columns ?? 80;
+  // The full card needs 72 columns; phones get the stamp view.
+  const draw = (r: Receipt, format: string, fresh?: Freshness) =>
+    format === "mini" || columns < 74
+      ? renderMini(r, style, columns, fresh, unpushed(cwd))
+      : renderCard(r, style, fresh);
+
   if (command === "init") {
     const { agent } = values;
     if (agent !== undefined && !isAgent(agent)) {
@@ -177,14 +185,14 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === "status") {
-    const format = pick(values.format, ["card", "plain", "json"], human);
+    const format = pick(values.format, ["card", "mini", "plain", "json"], human);
     const now = await freshness(cwd);
     const verdict = now.receipt?.run.verdict ?? null;
     if (format === "json") {
       const { state, detail, changedSince, headMoved } = now;
       const runId = now.receipt?.run.id ?? null;
       process.stdout.write(`${JSON.stringify({ state, verdict, runId, detail, changedSince, headMoved }, null, 2)}\n`);
-    } else if (format === "card" && now.receipt) process.stdout.write(renderCard(now.receipt, style, now));
+    } else if (format !== "plain" && now.receipt) process.stdout.write(draw(now.receipt, format, now));
     else {
       process.stdout.write(`${now.state}${verdict ? ` ${verdict}` : ""} - ${now.detail}\n`);
       for (const path of now.changedSince) process.stdout.write(`  ${safeText(path)}\n`);
@@ -198,12 +206,13 @@ async function main(argv: string[]): Promise<number> {
     return 0;
   }
   if (command === "report") {
-    const format = pick(values.format, ["markdown", "json", "card", "pr", "html"], "markdown");
+    const format = pick(values.format, ["markdown", "json", "card", "mini", "pr", "html"], "markdown");
     const receipt = await loadReceipt(cwd, values.input);
     const render = {
       markdown: () => renderMarkdown(receipt),
       json: () => `${JSON.stringify(receipt, null, 2)}\n`,
-      card: () => renderCard(receipt, style),
+      card: () => draw(receipt, "card"),
+      mini: () => draw(receipt, "mini"),
       pr: () => renderPr(receipt),
       html: () => renderHtml(receipt),
     };
@@ -214,8 +223,8 @@ async function main(argv: string[]): Promise<number> {
   const configFrom = values["config-from"] ?? "worktree";
   if (configFrom !== "worktree" && configFrom !== "base")
     throw new UsageError("--config-from must be worktree or base");
-  const format = pick(values.format, ["card", "plain", "json"], human);
-  const progress = startProgress(format === "card" && process.stderr.isTTY === true);
+  const format = pick(values.format, ["card", "mini", "plain", "json"], human);
+  const progress = startProgress((format === "card" || format === "mini") && process.stderr.isTTY === true);
   const abort = new AbortController();
   let interruptedBy: string | null = null;
   const onSignal = (signal: NodeJS.Signals) => {
@@ -256,8 +265,8 @@ async function main(argv: string[]): Promise<number> {
     },
   }).finally(() => progress.stop());
   if (format === "json") process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
-  else if (format === "card") {
-    process.stdout.write(renderCard(receipt, style));
+  else if (format !== "plain") {
+    process.stdout.write(draw(receipt, format));
     process.stdout.write(`  file  ${relative(process.cwd(), receiptPath)}\n`);
   } else process.stdout.write(`${plainLines(receipt)}Verdict: ${receipt.run.verdict}\nReceipt: ${receiptPath}\n`);
   return EXIT_CODES[receipt.run.verdict];
