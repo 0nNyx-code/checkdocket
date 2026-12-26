@@ -68,6 +68,8 @@ export interface Snapshot {
   diffSha256: string;
   changedFiles: ChangedFile[];
   hiddenPaths: string[];
+  /** Working-tree content of every changed path, by hash. Content only: committing does not alter it. */
+  contents: Record<string, string>;
 }
 
 type Side = Map<string, { status: string; object: string }>;
@@ -131,6 +133,7 @@ export async function snapshot(root: string, mergeBase: string): Promise<Snapsho
 
   const changedFiles: ChangedFile[] = [];
   const manifest: unknown[] = [];
+  const contents: Record<string, string> = Object.create(null);
   for (const path of paths) {
     const state = await worktreeState(join(root, path));
     const code = working.get(path)?.status;
@@ -139,6 +142,7 @@ export async function snapshot(root: string, mergeBase: string): Promise<Snapsho
     else if (!code) status = "reverted-in-worktree";
     else status = code === "A" ? "added" : code === "D" ? "deleted" : "modified";
     changedFiles.push({ path, status });
+    contents[path] = state;
     manifest.push([path, committed.get(path)?.object ?? null, staged.get(path)?.object ?? null, state]);
   }
 
@@ -149,6 +153,7 @@ export async function snapshot(root: string, mergeBase: string): Promise<Snapsho
     dirty: unstaged.size > 0 || indexVsHead.size > 0 || untracked.size > 0,
     diffSha256: sha256(JSON.stringify({ mergeBase, manifest })),
     changedFiles,
+    contents,
     // Lower-case tag = assume-unchanged, "S" = skip-worktree: git will not report edits to these.
     hiddenPaths: nulList(flags)
       .filter((e) => /^[a-zS] /.test(e))

@@ -43,6 +43,32 @@ repository (path-traversal rule).
 Expected: without `--execute` no checks run, so required evidence is missing.
 Add `--execute` to actually run the configured commands.
 
+### `check.no-tests-ran`: `INCOMPLETE` although the command exited 0
+
+The test runner reported that it executed nothing. Usual causes: a glob or path
+that matches no file, a leftover filter (`-k`, `-run`, `--grep`), or every test
+skipped. If zero tests is right for that check, set `allowNoTests: true`.
+
+### `check.hidden-failures`
+
+The output reports failed tests but the exit code was 0. Look for a pipe
+(`pytest | tail`), `|| true` or a wrapper script that drops the status.
+
+### `status` says `STALE` after I only built the project
+
+A build wrote files Git does not ignore. Add them to `.gitignore`.
+
+### `tests.*` warns about a refactoring
+
+The scan counts tests, skips and assertions over the whole change. If fewer is
+right, nothing needs doing: it is a warning. `onTestWeakening: off` disables it.
+
+### Python tools are not found although my virtualenv is active
+
+Directories inside the repository are skipped on `PATH`. `checkdocket init`
+writes a check that calls `.venv/bin/python` explicitly; run it with the
+virtualenv in place, or add that check by hand.
+
 ### `subject.changed-during-run` finding / `INCOMPLETE` after `--execute`
 
 The repository changed while checks were running (a check wrote files, or you

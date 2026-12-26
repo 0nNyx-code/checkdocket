@@ -1,10 +1,11 @@
+import { summarizeTests } from "../receipts/summary.js";
 import type { CheckResult, Receipt } from "../receipts/types.js";
 
 const MAX_LISTED_FILES = 50;
 const MAX_EXCERPT_LINES = 40;
 
 /** Untrusted text shown inline: one line, inside a code span that it cannot close. */
-function code(value: string): string {
+export function code(value: string): string {
   const line = value.replace(/[\r\n]+/g, " ").replaceAll("|", "\u00a6");
   const longest = Math.max(0, ...(line.match(/`+/g) ?? []).map((m) => m.length));
   const fence = "`".repeat(longest + 1);
@@ -52,11 +53,11 @@ export function renderMarkdown(receipt: Receipt): string {
     "",
     "## Checks",
     "",
-    "| Status | Check | Required | Command | Exit | Duration | Reason |",
-    "| --- | --- | --- | --- | --- | --- | --- |",
+    "| Status | Check | Required | Command | Exit | Tests | Duration | Reason |",
+    "| --- | --- | --- | --- | --- | --- | --- | --- |",
     ...checks.map(
       (c) =>
-        `| ${c.status} | ${code(c.id)} | ${c.required ? "yes" : "no"} | ${code(JSON.stringify([c.executable, ...c.args]))} | ${c.exitCode ?? "-"} | ${c.durationMs} ms | ${c.reason ? code(c.reason) : "-"} |`,
+        `| ${c.status} | ${code(c.id)} | ${c.required ? "yes" : "no"} | ${code(JSON.stringify([c.executable, ...c.args]))} | ${c.exitCode ?? "-"} | ${summarizeTests([c]) || "-"} | ${c.durationMs} ms | ${c.reason ? code(c.reason) : "-"} |`,
     ),
     "",
     "## Findings",

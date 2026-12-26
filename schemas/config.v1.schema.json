@@ -100,6 +100,10 @@
                   "pattern": "^[A-Za-z_][A-Za-z0-9_]*$"
                 },
                 "default": []
+              },
+              "allowNoTests": {
+                "type": "boolean",
+                "default": false
               }
             },
             "required": ["id", "name", "executable"]
@@ -135,6 +139,10 @@
         "onSensitive": {
           "enum": ["fail", "warn"],
           "default": "fail"
+        },
+        "onTestWeakening": {
+          "enum": ["fail", "warn", "off"],
+          "default": "warn"
         }
       },
       "required": [],

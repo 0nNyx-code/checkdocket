@@ -2,6 +2,7 @@ import { accessSync, constants, mkdtempSync, realpathSync, rmSync, statSync } fr
 import { homedir, tmpdir } from "node:os";
 import { delimiter, isAbsolute, join, resolve } from "node:path";
 import type { CheckConfig, Config } from "../config/types.js";
+import { countTests } from "../evidence/testCounts.js";
 import { execute, SIGNAL_NAMES } from "../executor/run.js";
 import type { CheckResult, CheckStatus, Finding } from "../receipts/types.js";
 import { validateExecutable } from "../utils/execFormat.js";
@@ -16,13 +17,14 @@ export interface ScheduleOptions {
   execute: boolean;
   skip: ReadonlySet<string>;
   signal?: AbortSignal;
+  onCheckStart?: (check: CheckConfig, index: number, total: number) => void;
 }
 
 export interface ScheduledCheck {
   result: CheckResult;
   logs: { stream: "stdout" | "stderr"; text: string }[];
-  /** Run-level finding produced by this check (e.g. supervisor death), if any. */
-  finding?: Finding;
+  /** Run-level findings produced by this check (supervisor death, a run without tests). */
+  findings: Finding[];
 }
 
 /** F-01/R1-1: refuse files that are not a valid ELF binary or a usable
@@ -94,6 +96,34 @@ function resolveWorkingDirectory(root: string, dir: string): Resolved {
   }
 }
 
+/**
+ * Exit code 0 is not evidence that tests passed: several runners exit 0 when
+ * a filter or glob matches nothing, and a pipe can hide a failing status. Only
+ * recognised output is judged; an unknown runner is left alone.
+ */
+function testEvidence(check: CheckConfig, result: CheckResult): Finding[] {
+  const { tests } = result;
+  if (!tests || result.status !== "PASS") return [];
+  const severity = check.required ? "incomplete" : "warning";
+  if (tests.failed > 0) {
+    return [
+      {
+        ruleId: "check.hidden-failures",
+        severity,
+        message: `Check "${check.id}" exited 0, but its ${tests.runner} output reports ${tests.failed} failed. A pipe or wrapper may be hiding the exit code.`,
+      },
+    ];
+  }
+  if (tests.passed > 0 || check.allowNoTests) return [];
+  return [
+    {
+      ruleId: "check.no-tests-ran",
+      severity,
+      message: `Check "${check.id}" exited 0, but ${tests.runner} ran no tests${tests.skipped > 0 ? ` (${tests.skipped} skipped or filtered out)` : ""}. Check the test path or filter, or set allowNoTests: true.`,
+    },
+  ];
+}
+
 export async function runChecks(options: ScheduleOptions): Promise<ScheduledCheck[]> {
   const root = realpathSync(options.root);
   const { verification } = options.config;
@@ -128,7 +158,11 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
       reason: null,
       logFiles: [],
     };
-    const stop = (status: CheckStatus, reason: string) => ({ result: { ...result, status, reason }, logs: [] });
+    const stop = (status: CheckStatus, reason: string) => ({
+      result: { ...result, status, reason },
+      logs: [],
+      findings: [],
+    });
 
     if (options.skip.has(check.id)) return stop("SKIPPED", "skipped on request (--skip)");
     if (!options.execute || !scratch) return stop("SKIPPED", "execution not requested (no --execute)");
@@ -212,19 +246,26 @@ export async function runChecks(options: ScheduleOptions): Promise<ScheduledChec
     if (run.fullStderr !== null) logs.push({ stream: "stderr", text: run.fullStderr });
     // F-02: the supervisor died by a signal, so its sweep/backstop never ran.
     // Record it; cleanup cannot be claimed. The verifier-side tracker still ran.
-    const finding: Finding | undefined = run.supervisorKilled
-      ? {
-          ruleId: "run.supervisor-killed",
-          severity: "incomplete",
-          message: `The process supervisor was terminated abnormally (${run.signal ?? "unknown signal"}); its descendant sweep and backstop timeout never ran, so cleanup of detached descendants cannot be established. Verifier-side tracking killed recorded descendants only. A check can defeat the supervisor by killing it (it knows its own parent pid); this is inside the documented no-sandbox boundary.`,
-        }
-      : undefined;
-    return { result, logs, ...(finding ? { finding } : {}) };
+    const findings: Finding[] = [];
+    if (run.supervisorKilled) {
+      findings.push({
+        ruleId: "run.supervisor-killed",
+        severity: "incomplete",
+        message: `The process supervisor was terminated abnormally (${run.signal ?? "unknown signal"}); its descendant sweep and backstop timeout never ran, so cleanup of detached descendants cannot be established. Verifier-side tracking killed recorded descendants only. A check can defeat the supervisor by killing it (it knows its own parent pid); this is inside the documented no-sandbox boundary.`,
+      });
+    }
+    const tests = countTests(result.stdout, result.stderr);
+    if (tests) result.tests = tests;
+    findings.push(...testEvidence(check, result));
+    return { result, logs, findings };
   };
 
   try {
     const results: ScheduledCheck[] = [];
-    for (const check of verification.checks) results.push(await one(check));
+    for (const [i, check] of verification.checks.entries()) {
+      options.onCheckStart?.(check, i, verification.checks.length);
+      results.push(await one(check));
+    }
     return results;
   } finally {
     if (scratch) rmSync(scratch, { recursive: true, force: true, maxRetries: 3 });

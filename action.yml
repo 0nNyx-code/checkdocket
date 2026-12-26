@@ -1,0 +1,84 @@
+# Runs checkdocket on a pull request and shows the receipt in the job summary.
+#
+# Use it with the `pull_request` event and `permissions: contents: read`.
+# Never with `pull_request_target`: the configured checks execute code from the
+# pull request, and that event hands them your secrets.
+name: checkdocket
+description: Run your checks and publish a receipt of what was verified, and what was not.
+branding:
+  icon: check-square
+  color: green
+
+inputs:
+  base:
+    description: Ref to compare with. Defaults to the pull request's target branch, else defaultBase in the config.
+    default: ""
+  config-from:
+    description: >-
+      "base" uses the config as it was before the change, so a pull request cannot
+      weaken its own checks. "worktree" uses the changed one (needed for the pull
+      request that introduces the config).
+    default: base
+  working-directory:
+    description: Directory of the repository to verify.
+    default: "."
+  artifact-name:
+    description: Name of the uploaded receipt. Empty uploads nothing.
+    default: checkdocket-receipt
+
+outputs:
+  verdict:
+    description: PASS, FAIL, INCOMPLETE, BLOCKED or ERROR. Empty when no receipt was written.
+    value: ${{ steps.verify.outputs.verdict }}
+
+runs:
+  using: composite
+  steps:
+    - name: Build checkdocket
+      shell: bash
+      env:
+        TOOL: ${{ github.action_path }}
+      run: |
+        set -euo pipefail
+        node -e 'if (Number(process.versions.node.split(".")[0]) < 22) { console.error("checkdocket needs Node.js 22 or newer; add actions/setup-node before it."); process.exit(1); }'
+        cd "$TOOL"
+        npm ci --ignore-scripts --no-audit --no-fund
+        npm run build
+
+    - name: Verify
+      id: verify
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      # Values reach the script as environment variables, never as script text.
+      env:
+        TOOL: ${{ github.action_path }}
+        INPUT_BASE: ${{ inputs.base }}
+        PR_BASE: ${{ github.base_ref }}
+        CONFIG_FROM: ${{ inputs.config-from }}
+      run: |
+        set -uo pipefail
+        cli() { node "$TOOL/dist/src/cli/main.js" "$@"; }
+        base="$INPUT_BASE"
+        if [ -z "$base" ] && [ -n "$PR_BASE" ]; then base="origin/$PR_BASE"; fi
+        args=(--execute --config-from "$CONFIG_FROM")
+        if [ -n "$base" ]; then args+=(--base "$base"); fi
+        code=0
+        cli verify "${args[@]}" || code=$?
+        if [ -f .checkdocket/runs/latest.json ]; then
+          cli report --format pr >> "$GITHUB_STEP_SUMMARY"
+          cli report --format html > .checkdocket/runs/latest.html
+          echo "verdict=$(node -p 'JSON.parse(require("fs").readFileSync(".checkdocket/runs/latest.json", "utf8")).run.verdict')" >> "$GITHUB_OUTPUT"
+        else
+          echo "::error::checkdocket wrote no receipt. Common causes: no .checkdocket.yml on the base branch yet (use config-from: worktree once), or a shallow checkout (use fetch-depth: 0)."
+        fi
+        exit "$code"
+
+    - name: Upload receipt
+      if: ${{ always() && inputs.artifact-name != '' && steps.verify.outputs.verdict != '' }}
+      uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+      with:
+        name: ${{ inputs.artifact-name }}
+        include-hidden-files: true
+        path: |
+          ${{ inputs.working-directory }}/.checkdocket/runs/latest.json
+          ${{ inputs.working-directory }}/.checkdocket/runs/latest.html
