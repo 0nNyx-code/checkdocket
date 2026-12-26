@@ -44,12 +44,12 @@ Terminals narrower than 74 columns get the stamp view (or use `--format mini`):
 
 An outdated `PASS` shows as `STALE`, and commits you have not pushed are flagged.
 
-## One-line install
+## Install on any computer
 
 Needs Node.js 22+ and Git.
 
 ```bash
-npm i -g github:0nNyx-code/checkdocket
+git clone https://github.com/0nNyx-code/checkdocket && cd checkdocket && npm ci && npm link
 checkdocket init --agent claude   # hook + skill for Claude Code
 checkdocket verify --execute
 ```

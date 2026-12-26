@@ -11,7 +11,7 @@ Your summary is a claim. The receipt is the evidence.
 ## Steps
 
 1. If `checkdocket --version` fails, ask the user before installing:
-   `npm i -g github:0nNyx-code/checkdocket`
+   `git clone https://github.com/0nNyx-code/checkdocket && cd checkdocket && npm ci && npm link`
 2. No `.checkdocket.yml`? Run `checkdocket init`, then show the user the commands it found.
    `--execute` runs them with full user permissions, so get a yes first.
 3. After the last edit run `checkdocket verify --execute --format plain`.
