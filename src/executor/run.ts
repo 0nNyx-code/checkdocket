@@ -4,6 +4,7 @@ import type { StreamEvidence } from "../receipts/types.js";
 import { redact } from "../utils/redact.js";
 import { ProcessTreeTracker } from "./processTree.js";
 import { resolveCleanup } from "./supervisorMode.js";
+import { resolveCommand } from "./winShim.js";
 
 /** Extra bytes kept around each cut so a secret straddling it can still be recognised. */
 const MARGIN = 4096;
@@ -216,11 +217,12 @@ export function execute(request: ExecRequest): Promise<ExecResult> {
     //   a documented residual limitation (docs/trust-boundary.md, R1-2); the
     //   strict ELF validation narrows it but cannot close it from userspace.
     try {
+      const [command, commandArgs] = resolveCommand(request.executable, request.args);
       child = spawn(
-        supervisor ?? request.executable,
+        supervisor ?? command,
         supervisor
           ? ["--timeout-ms", String(request.timeoutMs), "--", request.executable, ...request.args]
-          : request.args,
+          : commandArgs,
         {
           cwd: request.cwd,
           env: request.env,
