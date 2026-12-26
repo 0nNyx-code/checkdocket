@@ -7,11 +7,14 @@ CLI -> core/verify
          git/inspect        base, merge base, head, change manifest
          config/load        YAML -> JSON Schema -> extra path checks
          policy/evaluate    changed-path rules -> findings
-         checks/schedule    one at a time -> executor/run
+         policy/testIntegrity  both versions of changed test files -> findings
+         checks/schedule    one at a time -> executor/run -> evidence/testCounts
          git/inspect        again: did the subject change?
          receipts/verdict   pure function of check statuses and findings
          receipts/validate  schema + verdict consistency
-         reporters/markdown
+         reporters/markdown (also card, pr, html)
+CLI -> core/freshness       latest receipt + state file vs. a new snapshot; runs nothing
+CLI -> commands/hook        end-of-turn question of a coding agent, built on freshness
 ```
 
 The core does not depend on the CLI, so a CI integration can call `verify()` directly.

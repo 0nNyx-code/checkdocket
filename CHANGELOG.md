@@ -7,6 +7,33 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+### Added
+
+- `checkdocket status`: tells whether the latest receipt still describes the
+  code on disk (`FRESH`, `STALE`, `NONE`, `ALTERED`) and names the files that
+  changed. Content is compared, so committing a verified change keeps it fresh.
+- Test evidence: summaries of node:test, Jest, Vitest, Mocha, pytest, unittest,
+  Go and Cargo are read into an optional `tests` field per check.
+- `tests.*` findings for deleted, skipped, focused or removed tests, removed
+  assertions and constructs that hide failures. Policy: `onTestWeakening`.
+- `checkdocket hook stop` and `init --agent claude|codex`: ask a coding agent
+  for a receipt of the current code before it ends its turn.
+- GitHub Action (`action.yml`).
+- A receipt card in the terminal, `report --format card|pr|html`, and
+  `--format card|plain|json` for `verify` and `status`. Piped output of `verify`
+  is unchanged.
+
+### Changed
+
+- **A required check that exits 0 but ran no tests, or whose output reports
+  failures, now makes the verdict `INCOMPLETE` instead of `PASS`.** Set
+  `allowNoTests: true` on a check where zero tests is fine.
+- `init` detects the project's commands and base branch instead of writing a
+  fixed npm example.
+- The Markdown report has a "Tests" column.
+- Receipts with a `tests` field are rejected by checkdocket 0.2.0, whose schema
+  allows no unknown fields. This version still reads 0.2.0 receipts.
+
 ## [0.2.0] - 2026-12-25
 
 ### Added

@@ -16,7 +16,8 @@ Complements [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md); it do
 
 ## Layout
 
-- `src/` — TypeScript source: `cli/`, `core/verify.ts` (pipeline), `executor/`
+- `src/` — TypeScript source: `cli/`, `core/verify.ts` (pipeline),
+  `core/freshness.ts` (`status`), `evidence/` (test counts), `executor/`
   (supervisor mode + `supervisor.c`), `receipts/`, `checks/`, `policy/`, `git/`,
   `config/`, `reporters/`, `utils/`, `commands/`
 - `tests/` — `unit/`, `integration/` (spawn real processes), `adversarial/`
@@ -36,6 +37,8 @@ Complements [README.md](README.md) and [CONTRIBUTING.md](CONTRIBUTING.md); it do
 
 ## Gotchas
 
+- `evidence/testCounts.ts` and `policy/testIntegrity.ts` prefer missing a case to
+  a false accusation. New patterns need a sample of real output in the tests.
 - Tests run against `dist/`, never `src/` — rebuild after changing TypeScript.
 - Integration tests spawn real processes and probe with `pgrep -f`: build
   marker strings at runtime and anchor patterns, or they can false-match

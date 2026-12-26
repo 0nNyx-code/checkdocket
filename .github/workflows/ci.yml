@@ -113,6 +113,28 @@ jobs:
           test -f .checkdocket/runs/latest.json
           node -e 'const r=require(process.cwd()+"/.checkdocket/runs/latest.json"); if(r.run.verdict!=="PASS") { console.error("verdict:", r.run.verdict); process.exit(1); }'
 
+  action:
+    # The published action, used on this repository the way a consumer would.
+    name: action (dogfood)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - id: checkdocket
+        uses: ./
+      - name: The verdict reaches the workflow
+        env:
+          VERDICT: ${{ steps.checkdocket.outputs.verdict }}
+        run: test "$VERDICT" = PASS
+
   secret-scan:
     name: secret scan (gitleaks, pinned + checksum-verified)
     runs-on: ubuntu-24.04
