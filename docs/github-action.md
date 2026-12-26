@@ -27,7 +27,7 @@ jobs:
 
 | Input | Default | Meaning |
 | --- | --- | --- |
-| `base` | the pull request's target branch | Ref to compare with |
+| `base` | the pull request's target branch, else the default branch | Ref to compare with |
 | `config-from` | `base` | Use the config from before the change, so a pull request cannot weaken its own checks. Set `worktree` for the pull request that introduces the config. |
 | `working-directory` | `.` | Repository to verify |
 | `artifact-name` | `checkdocket-receipt` | Empty uploads nothing |
