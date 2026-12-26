@@ -13,7 +13,7 @@
 
 checkdocket runs your project's own checks and leaves a receipt: what changed, which checks ran, how many tests they ran, and what is still unknown. It works the same whether a person or a coding agent wrote the change, calls no AI model, and sends nothing over the network itself.
 
-<p align="center"><img src="assets/terminal-card.png" alt="A checkdocket receipt in the terminal. The test command exited 0 but ran no tests, a skip marker was added, and the verdict is INCOMPLETE." width="720"></p>
+<p align="center"><img src="assets/demo.gif" alt="Demo of checkdocket checking a change and printing its receipt." width="720"></p>
 
 Every command in that picture exited 0. The verdict is still not `PASS`, because no test ran.
 
@@ -89,7 +89,7 @@ checkdocket status              # later: is that receipt still true?
 
 The green picture is a fingerprint of the diff, drawn the way OpenSSH draws key fingerprints. Two receipts with the same picture describe the same change. It identifies; it does not sign.
 
-> **Status:** early alpha. The npm package is not published; install from source as above. Video of 0.2.0, before the terminal card existed: [25.6 s launch film](https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4), [GIF](assets/demo.gif).
+> **Status:** early alpha. The npm package is not published; install from source as above. Video of 0.2.0: [25.6 s launch film](https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4).
 
 ## What it is not
 
