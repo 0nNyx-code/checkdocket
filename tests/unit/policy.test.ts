@@ -21,6 +21,7 @@ const policy = {
   sensitivePathPatterns: ["**/.env", "**/.env.*"],
   exceptions: ["**/.env.example"],
   onSensitive: "fail" as const,
+  onTestWeakening: "off" as const,
 };
 
 test("sensitive change produces a finding with the configured severity", () => {

@@ -70,7 +70,7 @@ jobs:
       - name: Install (lockfile, no scripts)
         run: npm ci --ignore-scripts
 
-      - name: Full verification gate (lint, typecheck, build, 119+ tests)
+      - name: Full verification gate (lint, typecheck, build, 170+ tests)
         run: npm run check
 
       - name: Pack

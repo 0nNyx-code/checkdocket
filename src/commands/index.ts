@@ -1,30 +1,40 @@
-import { existsSync, readFileSync, realpathSync, statSync, writeFileSync } from "node:fs";
-import { dirname, join, resolve } from "node:path";
+import { realpathSync, writeFileSync } from "node:fs";
+import { basename, join, resolve } from "node:path";
+import { type DetectedCheck, detectBase, detectChecks } from "../config/detect.js";
 import { parseConfig } from "../config/load.js";
-import { STARTER_CONFIG } from "../config/starter.js";
+import { starterConfig } from "../config/starter.js";
+import { LATEST, readReceipt } from "../core/freshness.js";
 import { configLocation, readConfigFile } from "../core/verify.js";
 import { repositoryRoot } from "../git/inspect.js";
-import { assertValidReceipt } from "../receipts/validate.js";
-import { renderMarkdown } from "../reporters/markdown.js";
+import type { Receipt } from "../receipts/types.js";
 import { UsageError } from "../utils/errors.js";
 import { writeFileReplacing } from "../utils/fs.js";
 import { CONFIG_NAME, DIR_NAME } from "../utils/meta.js";
 
-const MAX_RECEIPT_BYTES = 128 * 1024 * 1024;
+export interface InitResult {
+  path: string;
+  base: string;
+  checks: DetectedCheck[];
+}
 
-export async function init(cwd: string, force: boolean): Promise<string> {
-  const path = join(await repositoryRoot(cwd), CONFIG_NAME);
+export async function init(cwd: string, force: boolean): Promise<InitResult> {
+  const root = await repositoryRoot(cwd);
+  const path = join(root, CONFIG_NAME);
+  const checks = detectChecks(root);
+  const base = await detectBase(root);
+  const text = starterConfig(basename(root).slice(0, 200), base, checks);
+  parseConfig(text, CONFIG_NAME); // never leave behind a file our own parser rejects
   if (force) {
-    writeFileReplacing(path, STARTER_CONFIG);
+    writeFileReplacing(path, text);
   } else {
     try {
-      writeFileSync(path, STARTER_CONFIG, { flag: "wx" });
+      writeFileSync(path, text, { flag: "wx" });
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       throw new UsageError(`${path} already exists; use --force to overwrite it.`);
     }
   }
-  return path;
+  return { path, base, checks };
 }
 
 /** Validates only; nothing from the file is executed. */
@@ -39,20 +49,8 @@ export async function configValidate(cwd: string, configPath?: string): Promise<
   return path;
 }
 
-export async function report(cwd: string, format: "markdown" | "json", input?: string): Promise<string> {
-  let path: string;
-  if (input) path = resolve(cwd, input);
-  else path = join(await repositoryRoot(realpathSync(cwd)), DIR_NAME, "runs", "latest.json");
-  if (!existsSync(path) || !statSync(path).isFile()) {
-    throw new UsageError(`Receipt not found: ${path} (looked in ${dirname(path)})`);
-  }
-  if (statSync(path).size > MAX_RECEIPT_BYTES) throw new UsageError("Receipt file is too large.");
-  let data: unknown;
-  try {
-    data = JSON.parse(readFileSync(path, "utf8"));
-  } catch (error) {
-    throw new UsageError(`Receipt is not valid JSON: ${(error as Error).message}`);
-  }
-  assertValidReceipt(data);
-  return format === "json" ? `${JSON.stringify(data, null, 2)}\n` : renderMarkdown(data);
+/** Reads and validates a receipt: the latest one, or the file given. */
+export async function loadReceipt(cwd: string, input?: string): Promise<Receipt> {
+  const path = input ? resolve(cwd, input) : join(await repositoryRoot(realpathSync(cwd)), DIR_NAME, "runs", LATEST);
+  return readReceipt(path).receipt;
 }

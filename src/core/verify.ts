@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { existsSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, realpathSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { arch, platform, release } from "node:os";
 import { dirname, join, relative, resolve } from "node:path";
-import { runChecks } from "../checks/schedule.js";
+import { runChecks, type ScheduleOptions } from "../checks/schedule.js";
 import { parseConfig } from "../config/load.js";
 import type { Config } from "../config/types.js";
 import { resolveCleanup } from "../executor/supervisorMode.js";
@@ -15,7 +15,8 @@ import {
   snapshot,
 } from "../git/inspect.js";
 import { evaluatePolicy } from "../policy/evaluate.js";
-import type { Finding, Receipt } from "../receipts/types.js";
+import { evaluateTestIntegrity, type FilePair, isRunnerFile, isTestFile } from "../policy/testIntegrity.js";
+import type { ChangedFile, Finding, Receipt } from "../receipts/types.js";
 import { assertValidReceipt } from "../receipts/validate.js";
 import { computeVerdict } from "../receipts/verdict.js";
 import { renderMarkdown } from "../reporters/markdown.js";
@@ -23,6 +24,7 @@ import { UsageError } from "../utils/errors.js";
 import { isInside, sha256, writeFileReplacing } from "../utils/fs.js";
 import { CONFIG_NAME, DIR_NAME, TOOL_NAME, VERSION } from "../utils/meta.js";
 import { redact } from "../utils/redact.js";
+import { LATEST, type RunState, STATE } from "./freshness.js";
 
 export interface VerifyOptions {
   cwd: string;
@@ -37,6 +39,7 @@ export interface VerifyOptions {
   interruptedBy?: string | null;
   /** Called once, before anything runs. */
   onPlan?: (config: Config) => void;
+  onCheckStart?: ScheduleOptions["onCheckStart"];
 }
 
 const LIMITATIONS = [
@@ -72,8 +75,28 @@ function prepareRunsDirectory(root: string): string {
   }
   writeFileReplacing(join(runs, ".gitignore"), "*\n");
   // A stale "latest" must never be mistaken for the result of this run.
-  for (const name of ["latest.json", "latest.md"]) rmSync(join(runs, name), { force: true });
+  for (const name of [LATEST, STATE, "latest.md"]) rmSync(join(runs, name), { force: true });
   return runs;
+}
+
+const MAX_SCANNED_BYTES = 1024 * 1024;
+
+/** Both versions of the changed files that hold tests or decide how they run. */
+async function testFilePairs(root: string, mergeBase: string, changed: readonly ChangedFile[]): Promise<FilePair[]> {
+  const pairs: FilePair[] = [];
+  for (const { path, status } of changed) {
+    if (!isTestFile(path) && !isRunnerFile(path)) continue;
+    const before = await fileAtCommit(root, mergeBase, path);
+    let after: string | null = null;
+    const stat = lstatSync(join(root, path), { throwIfNoEntry: false });
+    if (stat) {
+      // Too large, or a symlink that may leave the repository: not judged.
+      if (!stat.isFile() || stat.size > MAX_SCANNED_BYTES) continue;
+      after = readFileSync(join(root, path), "utf8");
+    }
+    pairs.push({ path, status, before, after });
+  }
+  return pairs;
 }
 
 export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt; receiptPath: string }> {
@@ -110,6 +133,11 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
     config.changePolicy,
     before.changedFiles.filter((f) => f.status !== "deleted").map((f) => f.path),
   );
+  const { onTestWeakening } = config.changePolicy;
+  if (onTestWeakening !== "off") {
+    const pairs = await testFilePairs(root, range.mergeBase, before.changedFiles);
+    findings.push(...evaluateTestIntegrity(pairs, onTestWeakening === "fail" ? "fail" : "warning"));
+  }
   if (baseText !== worktreeText) {
     findings.push({
       ruleId: "policy.config-changed",
@@ -145,6 +173,7 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
     execute: options.execute,
     skip: new Set(options.skip),
     signal: options.signal,
+    onCheckStart: options.onCheckStart,
   });
 
   if (options.execute) {
@@ -168,7 +197,7 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
       });
     }
   }
-  for (const c of checks) if (c.finding) findings.push(c.finding);
+  for (const c of checks) findings.push(...c.findings);
   if (options.signal?.aborted) {
     const by = options.interruptedBy;
     findings.push({
@@ -237,7 +266,15 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
   const json = `${JSON.stringify(receipt, null, 2)}\n`;
   const receiptPath = join(runs, `${id}.json`);
   writeFileSync(receiptPath, json, { flag: "wx" });
-  writeFileReplacing(join(runs, "latest.json"), json);
+  writeFileReplacing(join(runs, LATEST), json);
+  const state: RunState = {
+    schemaVersion: 1,
+    runId: id,
+    receiptSha256: sha256(json),
+    mergeBase: range.mergeBase,
+    contents: before.contents,
+  };
+  writeFileReplacing(join(runs, STATE), `${JSON.stringify(state)}\n`, 0o600);
   writeFileReplacing(join(runs, "latest.md"), renderMarkdown(receipt));
   return { receipt, receiptPath };
 }
