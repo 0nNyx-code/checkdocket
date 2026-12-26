@@ -4,20 +4,11 @@ checkdocket runs repository-configured commands, so security reports matter.
 
 ## Reporting a vulnerability
 
-The project is not yet published and has **no private reporting channel**. Before it is
-published, the maintainer must enable one and name it here. Until then, send reports directly to
-whoever gave you this code, and do not put exploit details in public places.
+Report security vulnerabilities privately via GitHub's **Security** tab → **Report a vulnerability**:
 
-**Owner: the exact manual steps to enable a channel (do this before accepting outside
-contributions):**
+- https://github.com/0nNyx-code/checkdocket/security/advisories/new
 
-1. **GitHub private vulnerability reporting** — on the public repository: *Settings* → *Code
-   security and analysis* → enable **Private vulnerability reporting**. After that, replace the
-   paragraph above with: "Report privately via the repository's *Security* tab → *Report a
-   vulnerability*."
-2. Alternatively or additionally, a dedicated contact address (e.g. a `security@` alias). Never
-   invent one until it exists; a placeholder that bounces is worse than none.
-3. Update this file and `docs/reviewer-handoff.md` in the same change.
+Please do **not** open public issues for security vulnerabilities or post exploit details in public places.
 
 Please include: the version (`checkdocket --version`), what you did, what happened, and what you
 expected. A minimal reproduction repository is ideal.
@@ -52,22 +43,16 @@ expected. A minimal reproduction repository is ideal.
 - Fixed vulnerabilities get a CHANGELOG entry and, where the receipt format or trust-boundary
   documentation described the old behavior, a documentation update in the same release.
 
-## Repository security configuration (owner checklist)
+## Repository security configuration
 
-These are GitHub account/repository settings that cannot be enabled from files in this repository.
-They are **not currently enabled** unless the owner says otherwise; the workflows and docs below
-are prepared for them:
+Repository-level security controls status:
 
-- [ ] **Private vulnerability reporting** (steps above).
-- [ ] **Secret scanning** + **push protection**: *Settings* → *Code security and analysis* →
-      enable both. CI already runs a pinned, checksum-verified gitleaks scan on every push/PR
+- [x] **Private vulnerability reporting**: enabled (*Security* tab → *Report a vulnerability*).
+- [ ] **Secret scanning** + **push protection**: verify in *Settings* → *Code security and analysis*.
+      CI already runs a pinned, checksum-verified gitleaks scan on every push/PR
       (`.github/workflows/ci.yml`, `secret-scan` job) as a repository-controlled complement.
-- [ ] **Dependabot alerts + security updates**: `.github/dependabot.yml` is committed; GitHub
-      activates it automatically for public repos — verify it appears under *Security* →
-      *Dependabot* after publication.
-- [ ] **OpenSSF Scorecard**: the workflow is committed
-      (`.github/workflows/scorecard.yml`); publishing results to the Security tab and the badge
-      requires the repository to be public. See the workflow header.
-- [ ] **Branch protection** on the default branch: require the CI checks (`check`, `packaging`,
-      `secret-scan`, `audit`), require branches to be up to date before merge, disallow force
-      pushes. The owner steps are spelled out in `docs/OPEN_SOURCE_READINESS_REPORT.md`.
+- [x] **Dependabot configuration**: `.github/dependabot.yml` is committed and active.
+- [x] **OpenSSF Scorecard**: workflow committed and publishing results
+      (`.github/workflows/scorecard.yml`).
+- [x] **Branch protection** on `main`: requires CI checks (`check`, `packaging`,
+      `secret-scan`, `audit`), conversation resolution, and blocks force pushes.
