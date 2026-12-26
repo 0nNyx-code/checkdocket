@@ -24,7 +24,7 @@ The core does not depend on the CLI, so a CI integration can call `verify()` dir
 
 ## Install details
 
-macOS is untested. Windows is unsupported for the native supervisor; the CLI itself is untested there.
+Linux is the full-suite target (including the native C subreaper supervisor). macOS and Windows are smoke-tested in CI using process-group cleanup fallback (the native supervisor is Linux-only).
 
 ```bash
 git clone https://github.com/0nNyx-code/checkdocket.git checkdocket
@@ -38,7 +38,7 @@ Without `npm link`, use `node /path/to/checkdocket/dist/src/cli/main.js`.
 
 ### Distribution model
 
-The npm tarball ships the compiled CLI (`dist/`), schemas, and the C source for the native supervisor — a consumer needs Node.js ≥22 and Git only, never TypeScript. The package is `private: true` and not published; the flow above (clone + `npm ci` + `npm run build`) remains the primary supported install.
+The npm tarball ships the compiled CLI (`dist/`), schemas, and the C source for the native supervisor — a consumer needs Node.js ≥22 and Git only, never TypeScript. The package is not published to the npm registry yet; installing from source (above) or from the GitHub Release tarball are the supported paths.
 
 **Native supervisor:** the subreaper supervisor (`dist/supervisor/cd-supervisor`) is architecture- and libc-specific, so **no prebuilt binary ships**. On first run the CLI compiles one from the packaged `src/executor/supervisor.c` with `cc`/`gcc`/`clang` and caches it under `~/.cache/checkdocket/` (override with `CHECKDOCKET_CACHE_DIR`). This is a runtime build, not an npm lifecycle script, so it works on npm 10, 11, and 12 alike. Hosts without a C compiler degrade honestly to process-group-only cleanup (the receipt says why).
 
@@ -179,8 +179,8 @@ Receipts are validated against [schemas/verification-receipt.v1.schema.json](../
 | --- | --- |
 | Linux x86_64 / arm64 (glibc) | **Tested** — full suite, native supervisor, all CI |
 | Linux musl | Not tested (design is arch/libc-agnostic by construction) |
-| macOS | Untested (CLI should work; native supervisor untested) |
-| Windows | Unsupported for the native supervisor; CLI untested |
+| macOS | **Smoke-tested in CI** (`macos-latest`, process-group fallback; native supervisor Linux-only) |
+| Windows | **Smoke-tested in CI** (`windows-latest`, Node shim for `npm`/`npx`, process-group fallback; native supervisor unsupported) |
 | Node.js 22 / 24 / 26 | **Tested** (CI matrix) |
 | npm 10 / 11 / 12 | **Tested** (packaging validation) |
 

@@ -1,8 +1,5 @@
 # CITATION.cff — CITATION File Format 1.2.0
 # https://citation.cff/
-# NOTE: repository-code is a placeholder; the owner must replace it with the
-# real public URL before the repository is published. No contact details are
-# invented; fill them in only with real, owner-approved values.
 cff-version: 1.2.0
 message: If you use this software, please cite it using the metadata from this file.
 title: "checkdocket: turn a software change into a reviewable verification receipt"
@@ -16,13 +13,14 @@ abstract: >-
 type: software
 license: Apache-2.0
 license-url: https://www.apache.org/licenses/LICENSE-2.0
-repository-code: https://github.com/YOUR_GITHUB_HANDLE/checkdocket
-# keywords:
-#   - verification
-#   - receipt
-#   - continuous-integration
-#   - testing
-#   - audit
+repository-code: https://github.com/0nNyx-code/checkdocket
+keywords:
+  - verification
+  - receipt
+  - continuous-integration
+  - testing
+  - audit
+  - supply-chain
 date-released: "2026-12-22"
 # authors:
 #   # Add real authors/contributors here only when the owner provides them.

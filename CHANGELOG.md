@@ -137,6 +137,6 @@ R3-1/D1), and the Phase 3.1–3.3 work that preceded it.
   node-fixture and python-fixture examples; 52 tests; Apache-2.0 license;
   contributor documentation and CI workflow.
 
-[Unreleased]: https://github.com/YOUR_GITHUB_HANDLE/checkdocket/compare/v0.2.0...HEAD
-[0.2.0]: https://github.com/YOUR_GITHUB_HANDLE/checkdocket/releases/tag/v0.2.0
-[0.1.0]: https://github.com/YOUR_GITHUB_HANDLE/checkdocket/releases/tag/v0.1.0
+[Unreleased]: https://github.com/0nNyx-code/checkdocket/compare/v0.2.0...HEAD
+[0.2.0]: https://github.com/0nNyx-code/checkdocket/releases/tag/v0.2.0
+[0.1.0]: https://github.com/0nNyx-code/checkdocket/releases/tag/v0.1.0

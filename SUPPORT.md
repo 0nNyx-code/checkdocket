@@ -19,16 +19,16 @@ support channel and no response-time guarantee.
 
 ## Where to ask
 
-- The repository is not public yet, so there is no public issue tracker or
-  discussion board to point at. Until it is published, send questions and
-  problems directly to whoever gave you this code.
-- Security problems must NOT go into public issues. See [SECURITY.md](SECURITY.md).
+- **Bugs and feature requests:** open an issue in the
+  [GitHub issue tracker](https://github.com/0nNyx-code/checkdocket/issues) using
+  the matching template.
+- **Security problems:** must **NOT** go into public issues. Report privately
+  via [SECURITY.md](SECURITY.md) (*Security* tab → *Report a vulnerability*).
 
 ## What kind of help is on offer
 
 - Usage questions, configuration help, interpreting a receipt or verdict.
-- Bug reports with a reproduction (see the bug-report issue template once the
-  tracker is public; until then, the same structure by direct message).
+- Bug reports with a minimal reproduction using the bug-report issue template.
 - Feature requests — note that the project deliberately keeps runtime
   dependencies minimal and refuses shell execution, network calls, and
   telemetry; see [CONTRIBUTING.md](CONTRIBUTING.md).
@@ -37,5 +37,7 @@ support channel and no response-time guarantee.
 
 - Running untrusted repositories on machines with secrets (the tool has no
   sandbox; this is documented, not a defect).
-- Windows (unsupported) and macOS (untested) as first-class targets.
+- The native C subreaper supervisor on Windows or macOS (both platforms are
+  smoke-tested in CI using process-group cleanup fallback; Linux is the primary
+  full-suite target).
 - Backports to older versions.
