@@ -15,6 +15,7 @@ import {
   snapshot,
 } from "../git/inspect.js";
 import { evaluatePolicy } from "../policy/evaluate.js";
+import { evaluateNewDeps, isManifest } from "../policy/newDeps.js";
 import { evaluateTestIntegrity, type FilePair, isRunnerFile, isTestFile } from "../policy/testIntegrity.js";
 import type { ChangedFile, Finding, Receipt } from "../receipts/types.js";
 import { assertValidReceipt } from "../receipts/validate.js";
@@ -82,10 +83,15 @@ function prepareRunsDirectory(root: string): string {
 const MAX_SCANNED_BYTES = 1024 * 1024;
 
 /** Both versions of the changed files that hold tests or decide how they run. */
-async function testFilePairs(root: string, mergeBase: string, changed: readonly ChangedFile[]): Promise<FilePair[]> {
+async function filePairs(
+  root: string,
+  mergeBase: string,
+  changed: readonly ChangedFile[],
+  wanted: (path: string) => boolean,
+): Promise<FilePair[]> {
   const pairs: FilePair[] = [];
   for (const { path, status } of changed) {
-    if (!isTestFile(path) && !isRunnerFile(path)) continue;
+    if (!wanted(path)) continue;
     const before = await fileAtCommit(root, mergeBase, path);
     let after: string | null = null;
     const stat = lstatSync(join(root, path), { throwIfNoEntry: false });
@@ -135,9 +141,10 @@ export async function verify(options: VerifyOptions): Promise<{ receipt: Receipt
   );
   const { onTestWeakening } = config.changePolicy;
   if (onTestWeakening !== "off") {
-    const pairs = await testFilePairs(root, range.mergeBase, before.changedFiles);
+    const pairs = await filePairs(root, range.mergeBase, before.changedFiles, (p) => isTestFile(p) || isRunnerFile(p));
     findings.push(...evaluateTestIntegrity(pairs, onTestWeakening === "fail" ? "fail" : "warning"));
   }
+  findings.push(...evaluateNewDeps(await filePairs(root, range.mergeBase, before.changedFiles, isManifest)));
   if (baseText !== worktreeText) {
     findings.push({
       ruleId: "policy.config-changed",

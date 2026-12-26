@@ -1,5 +1,6 @@
-import { existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
+import { cpSync, existsSync, mkdirSync, readFileSync, realpathSync } from "node:fs";
 import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { UsageError } from "../utils/errors.js";
 import { isInside, writeFileReplacing } from "../utils/fs.js";
 
@@ -49,4 +50,14 @@ export function installHook(root: string, agent: Agent): { path: string; added: 
   if (!isInside(root, realpathSync(dirname(path)))) throw refuse("is outside the repository");
   writeFileReplacing(path, `${JSON.stringify(next, null, 2)}\n`);
   return { path, added: true };
+}
+
+/** Teaches Claude Code when to use checkdocket. An existing copy is left alone. */
+export function installSkill(root: string): string | null {
+  const dir = join(root, ".claude/skills/checkdocket");
+  if (existsSync(join(dir, "SKILL.md"))) return null;
+  mkdirSync(dir, { recursive: true });
+  if (!isInside(root, realpathSync(dir))) return null;
+  cpSync(fileURLToPath(new URL("../../../skills/checkdocket/SKILL.md", import.meta.url)), join(dir, "SKILL.md"));
+  return join(dir, "SKILL.md");
 }

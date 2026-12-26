@@ -44,6 +44,18 @@ Terminals narrower than 74 columns get the stamp view (or use `--format mini`):
 
 An outdated `PASS` shows as `STALE`, and commits you have not pushed are flagged.
 
+## Install on any computer
+
+Needs Node.js 22+ and Git.
+
+```bash
+git clone https://github.com/0nNyx-code/checkdocket && cd checkdocket && npm ci && npm link
+checkdocket init --agent claude   # hook + skill for Claude Code
+checkdocket verify --execute
+```
+
+New dependencies are listed as `deps.added`, so invented package names get a human look. The agent skill is in [skills/checkdocket](skills/checkdocket/SKILL.md).
+
 ## Start in a minute
 
 Needs **Node.js 22+** and **Git**; tested on **Linux** (see [platforms](docs/details.md#platform-compatibility)).
