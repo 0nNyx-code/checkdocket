@@ -7,12 +7,15 @@ export interface CheckConfig {
   required: boolean;
   timeoutSeconds: number;
   passEnv: string[];
+  /** Accept a zero-test run of this check as evidence. */
+  allowNoTests: boolean;
 }
 
 export interface ChangePolicy {
   sensitivePathPatterns: string[];
   exceptions: string[];
   onSensitive: "fail" | "warn";
+  onTestWeakening: "fail" | "warn" | "off";
 }
 
 export interface Config {

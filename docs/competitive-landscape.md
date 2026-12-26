@@ -27,6 +27,21 @@ Researched 2026-12-22 from public pages. This is a quick survey, not a market ma
 
 Seen in search results but not read: qedseal-cli, show-receipts, openshard, verieffect, diffdocket, PaititeResearch/diffwitness.
 
+## Added 2026-12-25
+
+| Project | What it says it does |
+| --- | --- |
+| [isitdone](https://github.com/raimondasl/isitdone) | Stop hook for many agents that runs the checks, scans for weakened tests, signed tree-bound receipt, GitHub Action |
+| [show-your-work](https://github.com/dheerajjha/show-your-work) | Compares the agent's final message with what ran; reports zero-test runs |
+| [alibi](https://github.com/codegobrrrr9/alibi) | Wraps test commands, receipts bound to the working tree, `STALE` verdict |
+| [show-receipts](https://github.com/TanbirRamim/show-receipts) | Stop hook that looks for a matching run in the transcript |
+
+These overlap with `status`, the hook and the `tests.*` findings. isitdone in
+particular supports more agents and more languages. What remains specific here:
+a published, strict receipt schema with explicit non-pass states, checks from
+the base revision, commands run without an implicit shell under a supervisor,
+and an HTML receipt.
+
 ## Is our wedge different?
 
 **Not materially, today.** Deterministic local checks plus a receipt is an established idea. agent-countercheck in particular offers sandboxing and base-revision policy, which is stronger anti-tampering than ours.

@@ -15,6 +15,14 @@ export interface StreamEvidence {
   sha256: string;
 }
 
+/** What a recognised test runner said it did. Absent when the output was not recognised. */
+export interface TestCounts {
+  runner: string;
+  passed: number;
+  failed: number;
+  skipped: number;
+}
+
 export interface CheckResult {
   id: string;
   name: string;
@@ -31,6 +39,7 @@ export interface CheckResult {
   stderr: StreamEvidence | null;
   reason: string | null;
   logFiles: string[];
+  tests?: TestCounts;
 }
 
 export interface ChangedFile {

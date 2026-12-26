@@ -1,35 +1,87 @@
 #!/usr/bin/env node
+import { existsSync } from "node:fs";
+import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
-import { configValidate, init, report } from "../commands/index.js";
+import { AGENTS, installHook, isAgent } from "../commands/agents.js";
+import { stopHook } from "../commands/hook.js";
+import { configValidate, init, loadReceipt } from "../commands/index.js";
+import { freshness } from "../core/freshness.js";
 import { verify } from "../core/verify.js";
+import { repositoryRoot } from "../git/inspect.js";
+import type { Receipt } from "../receipts/types.js";
 import { EXIT_CODES } from "../receipts/verdict.js";
+import { renderCard } from "../reporters/card.js";
+import { renderHtml } from "../reporters/html.js";
+import { renderMarkdown } from "../reporters/markdown.js";
+import { renderPr } from "../reporters/pr.js";
 import { UsageError } from "../utils/errors.js";
-import { VERSION } from "../utils/meta.js";
+import { CONFIG_NAME, VERSION } from "../utils/meta.js";
+import { detectStyle, safeText } from "../utils/term.js";
+import { startProgress } from "./progress.js";
 
 const HELP = `checkdocket ${VERSION} - turn a software change into a verification receipt
 
+Start here:
+  checkdocket init                 detect the project and write .checkdocket.yml
+  checkdocket verify --execute     run the checks and write a receipt
+  checkdocket status               is the last receipt still true for this code?
+
 Usage:
-  checkdocket init [--force]
-  checkdocket config validate [--config <file>]
-  checkdocket verify [--base <ref>] [--execute] [--skip <check-id>]...
+  checkdocket init [--force] [--agent claude|codex]
+  checkdocket verify [--execute] [--base <ref>] [--skip <check-id>]...
                      [--config <file>] [--config-from worktree|base]
-  checkdocket report [--input <receipt.json>] [--format markdown|json]
+                     [--format card|plain|json]
+  checkdocket status [--format card|plain|json]
+  checkdocket report [--input <receipt.json>]
+                     [--format markdown|json|card|pr|html]
+  checkdocket config validate [--config <file>]
+  checkdocket hook stop [--execute] [--always]     (called by a coding agent)
 
 Common: --cwd <dir>, --help, --version
 
 Without --execute, "verify" runs no project commands. With it, the commands in
 the config run with your permissions. There is no sandbox.
 
-Exit codes: 0 PASS/success, 1 FAIL, 2 usage or config error, 3 INCOMPLETE,
-4 BLOCKED, 5 ERROR.
+In a terminal, verify and status draw a card; piped, they print plain lines.
+NO_COLOR and FORCE_COLOR are honoured.
+
+Exit codes: 0 PASS/success, 1 FAIL, 2 usage or config error, 3 INCOMPLETE
+(status: also stale or missing), 4 BLOCKED, 5 ERROR.
 `;
 
 const COMMAND_FLAGS: Record<string, string[]> = {
-  init: ["force"],
+  init: ["force", "agent"],
   "config validate": ["config"],
-  verify: ["base", "execute", "skip", "config", "config-from"],
+  verify: ["base", "execute", "skip", "config", "config-from", "format"],
+  status: ["format"],
   report: ["input", "format"],
+  "hook stop": ["execute", "always"],
 };
+
+const pick = <T extends string>(value: string | undefined, allowed: readonly T[], fallback: T): T => {
+  if (value === undefined) return fallback;
+  if (!(allowed as readonly string[]).includes(value))
+    throw new UsageError(`--format must be one of: ${allowed.join(", ")}`);
+  return value as T;
+};
+
+/** One line per check and finding, stable for scripts. */
+function plainLines(receipt: Receipt): string {
+  const lines = receipt.checks.map(
+    (c) => `${c.status.padEnd(8)} ${c.id}${c.required ? "" : " (optional)"}${c.reason ? ` - ${c.reason}` : ""}`,
+  );
+  for (const f of receipt.findings) {
+    lines.push(`${f.severity.toUpperCase().padEnd(8)} ${f.ruleId}${f.path ? ` ${JSON.stringify(f.path)}` : ""}`);
+  }
+  return `${lines.join("\n")}\n`;
+}
+
+async function readStdin(): Promise<string> {
+  if (process.stdin.isTTY) return "";
+  let text = "";
+  for await (const chunk of process.stdin) text += String(chunk);
+  return text;
+}
 
 async function main(argv: string[]): Promise<number> {
   let parsed: ReturnType<typeof parse>;
@@ -47,6 +99,8 @@ async function main(argv: string[]): Promise<number> {
         input: { type: "string" },
         format: { type: "string" },
         force: { type: "boolean" },
+        agent: { type: "string" },
+        always: { type: "boolean" },
         help: { type: "boolean" },
         version: { type: "boolean" },
       },
@@ -68,29 +122,100 @@ async function main(argv: string[]): Promise<number> {
 
   const command = positionals.join(" ");
   const allowed = COMMAND_FLAGS[command];
-  if (!allowed) throw new UsageError(`Unknown command "${command}". See --help.`);
+  if (!allowed) {
+    throw new UsageError(
+      `Unknown command "${command}". Commands: ${Object.keys(COMMAND_FLAGS).join(", ")}. See --help.`,
+    );
+  }
   const stray = Object.keys(values).filter((k) => k !== "cwd" && !allowed.includes(k));
   if (stray.length > 0) throw new UsageError(`"${command}" does not accept --${stray.join(", --")}`);
   const cwd = values.cwd ?? process.cwd();
 
+  const human = process.stdout.isTTY ? "card" : "plain";
+  const style = detectStyle(process.stdout.isTTY === true);
+
   if (command === "init") {
-    process.stdout.write(`Created ${await init(cwd, values.force ?? false)}\nReview it before using --execute.\n`);
+    const { agent } = values;
+    if (agent !== undefined && !isAgent(agent)) {
+      throw new UsageError(`--agent must be one of: ${Object.keys(AGENTS).join(", ")}`);
+    }
+    // Adding an agent to a project that is already set up must not need --force.
+    const root = await repositoryRoot(cwd);
+    if (!agent || values.force || !existsSync(join(root, CONFIG_NAME))) {
+      const { path, base, checks } = await init(cwd, values.force ?? false);
+      process.stdout.write(`Created ${path}\n`);
+      for (const c of checks) {
+        process.stdout.write(`  ${c.id}: ${[c.executable, ...c.args].join(" ")}   (from ${c.from})\n`);
+      }
+      if (checks.length === 0) process.stdout.write("  No test command was detected. Edit the placeholder check.\n");
+      process.stdout.write(`  compared with: ${base}\nReview it before using --execute.\n`);
+    }
+    if (agent) {
+      const { path, added } = installHook(root, agent);
+      const { label, note } = AGENTS[agent];
+      process.stdout.write(
+        `${added ? "Added the" : "Already there:"} ${label} stop hook in ${path}\n${note ? `${note}\n` : ""}`,
+      );
+    }
+    process.stdout.write("Next: checkdocket verify --execute\n");
     return 0;
+  }
+  if (command === "hook stop") {
+    try {
+      const text = await readStdin();
+      const output = await stopHook(text.trim() ? JSON.parse(text) : {}, {
+        cwd,
+        execute: values.execute ?? false,
+        always: values.always ?? false,
+      });
+      process.stdout.write(`${JSON.stringify(output)}\n`);
+    } catch (error) {
+      // Never trap a session because of our own problem.
+      process.stderr.write(`checkdocket hook: ${(error as Error).message}\n`);
+      process.stdout.write("{}\n");
+    }
+    return 0;
+  }
+  if (command === "status") {
+    const format = pick(values.format, ["card", "plain", "json"], human);
+    const now = await freshness(cwd);
+    const verdict = now.receipt?.run.verdict ?? null;
+    if (format === "json") {
+      const { state, detail, changedSince, headMoved } = now;
+      const runId = now.receipt?.run.id ?? null;
+      process.stdout.write(`${JSON.stringify({ state, verdict, runId, detail, changedSince, headMoved }, null, 2)}\n`);
+    } else if (format === "card" && now.receipt) process.stdout.write(renderCard(now.receipt, style, now));
+    else {
+      process.stdout.write(`${now.state}${verdict ? ` ${verdict}` : ""} - ${now.detail}\n`);
+      for (const path of now.changedSince) process.stdout.write(`  ${safeText(path)}\n`);
+      if (now.state !== "FRESH") process.stdout.write("Next: checkdocket verify --execute\n");
+    }
+    if (now.state === "ALTERED") return EXIT_CODES.ERROR;
+    return now.state === "FRESH" && verdict ? EXIT_CODES[verdict] : EXIT_CODES.INCOMPLETE;
   }
   if (command === "config validate") {
     process.stdout.write(`Valid: ${await configValidate(cwd, values.config)}\n`);
     return 0;
   }
   if (command === "report") {
-    const format = values.format ?? "markdown";
-    if (format !== "markdown" && format !== "json") throw new UsageError("--format must be markdown or json");
-    process.stdout.write(await report(cwd, format, values.input));
+    const format = pick(values.format, ["markdown", "json", "card", "pr", "html"], "markdown");
+    const receipt = await loadReceipt(cwd, values.input);
+    const render = {
+      markdown: () => renderMarkdown(receipt),
+      json: () => `${JSON.stringify(receipt, null, 2)}\n`,
+      card: () => renderCard(receipt, style),
+      pr: () => renderPr(receipt),
+      html: () => renderHtml(receipt),
+    };
+    process.stdout.write(render[format]());
     return 0;
   }
 
   const configFrom = values["config-from"] ?? "worktree";
   if (configFrom !== "worktree" && configFrom !== "base")
     throw new UsageError("--config-from must be worktree or base");
+  const format = pick(values.format, ["card", "plain", "json"], human);
+  const progress = startProgress(format === "card" && process.stderr.isTTY === true);
   const abort = new AbortController();
   let interruptedBy: string | null = null;
   const onSignal = (signal: NodeJS.Signals) => {
@@ -116,6 +241,9 @@ async function main(argv: string[]): Promise<number> {
     get interruptedBy() {
       return interruptedBy;
     },
+    onCheckStart: (check, index, total) => {
+      if (values.execute) progress.show(`${check.id} (${index + 1} of ${total})`);
+    },
     onPlan: (config) => {
       const list = config.verification.checks
         .map((c) => `  - ${c.id}: ${JSON.stringify([c.executable, ...c.args])}`)
@@ -126,18 +254,12 @@ async function main(argv: string[]): Promise<number> {
           : `Not executing (add --execute). Configured commands:\n${list}\n`,
       );
     },
-  });
-  for (const c of receipt.checks) {
-    process.stdout.write(
-      `${c.status.padEnd(8)} ${c.id}${c.required ? "" : " (optional)"}${c.reason ? ` - ${c.reason}` : ""}\n`,
-    );
-  }
-  for (const f of receipt.findings) {
-    process.stdout.write(
-      `${f.severity.toUpperCase().padEnd(8)} ${f.ruleId}${f.path ? ` ${JSON.stringify(f.path)}` : ""}\n`,
-    );
-  }
-  process.stdout.write(`Verdict: ${receipt.run.verdict}\nReceipt: ${receiptPath}\n`);
+  }).finally(() => progress.stop());
+  if (format === "json") process.stdout.write(`${JSON.stringify(receipt, null, 2)}\n`);
+  else if (format === "card") {
+    process.stdout.write(renderCard(receipt, style));
+    process.stdout.write(`  file  ${relative(process.cwd(), receiptPath)}\n`);
+  } else process.stdout.write(`${plainLines(receipt)}Verdict: ${receipt.run.verdict}\nReceipt: ${receiptPath}\n`);
   return EXIT_CODES[receipt.run.verdict];
 }
 

@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { ConfigError, parseConfig } from "../../src/config/load.js";
-import { STARTER_CONFIG } from "../../src/config/starter.js";
+import { starterConfig } from "../../src/config/starter.js";
 
 const base = (check = "") => `schemaVersion: 1
 project: { name: x }
@@ -36,7 +36,7 @@ test("valid config gets safe defaults", () => {
 });
 
 test("starter config is valid", () => {
-  parseConfig(STARTER_CONFIG, "starter.yml");
+  parseConfig(starterConfig("demo: # x", "origin/main", []), "starter.yml");
 });
 
 test("invalid configs name the field", () => {

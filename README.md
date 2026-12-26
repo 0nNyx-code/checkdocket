@@ -2,8 +2,6 @@
   <img src="assets/logo.jpg" alt="checkdocket — turn a software change into a reviewable verification receipt" width="800">
 </p>
 
-Turn a software change into a reviewable verification receipt.
-
 <p align="center">
   <a href="https://github.com/0nNyx-code/checkdocket/actions/workflows/ci.yml"><img src="https://github.com/0nNyx-code/checkdocket/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
   <a href="https://github.com/0nNyx-code/checkdocket/releases"><img src="https://img.shields.io/github/v/release/0nNyx-code/checkdocket" alt="Release"></a>
@@ -11,13 +9,58 @@ Turn a software change into a reviewable verification receipt.
   <img src="https://img.shields.io/badge/node-%E2%89%A522-brightgreen" alt="Node ≥ 22">
 </p>
 
-![checkdocket in action](assets/demo.gif)
+**Your agent says "all tests pass". Did they run, on this code, unweakened?**
 
-▶ [Watch the 25.6 s launch film](https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4) (1080p MP4)
+checkdocket runs your project's own checks and leaves a receipt: what changed, which checks ran, how many tests they ran, and what is still unknown. It works the same whether a person or a coding agent wrote the change, calls no AI model, and sends nothing over the network itself.
 
-> **Status:** early alpha (0.2.0). `checkdocket` is an **internal working name**; the npm package is not published or registered. The repository is public; install from source (below).
+<p align="center"><img src="assets/terminal-card.png" alt="A checkdocket receipt in the terminal. The test command exited 0 but ran no tests, a skip marker was added, and the verdict is INCOMPLETE." width="720"></p>
 
-"All tests pass" is a claim. checkdocket records what was examined (base, head, diff hash, changed files), which configured checks actually ran, how each one ended, and what is still unknown — as a JSON receipt plus a Markdown report. It works the same whether a person or a coding agent wrote the change, calls no AI model, and sends nothing over the network itself.
+Every command in that picture exited 0. The verdict is still not `PASS`, because no test ran.
+
+| What goes wrong | What you see |
+| --- | --- |
+| Tests passed, then the code was edited | `checkdocket status` says `STALE` and names the files |
+| The test command matched nothing and exited 0 | `NO TESTS`, verdict `INCOMPLETE` |
+| A pipe hid the failing exit code | `DOUBTFUL`, verdict `INCOMPLETE` |
+| A test was deleted, skipped, focused or lost its assertions | a `tests.*` finding with the file |
+| `\|\| true` or `--passWithNoTests` slipped in | `tests.bypass-added` |
+
+Where these come from, with sources: [docs/real-world-problems.md](docs/real-world-problems.md).
+
+## Start in a minute
+
+Needs **Node.js 22+** and **Git**; tested on **Linux** (see [platforms](#platform-compatibility)).
+
+```bash
+git clone https://github.com/0nNyx-code/checkdocket.git && cd checkdocket
+npm ci && npm run build && npm link
+```
+
+Then, in your own repository:
+
+```bash
+checkdocket init                # finds your test, lint and typecheck commands
+checkdocket verify --execute    # runs them and writes the receipt
+checkdocket status              # later: is that receipt still true?
+```
+
+`init` recognises npm, pnpm, yarn and bun scripts, pytest and unittest (uv, Poetry, virtualenv), Go, Cargo and `make test`. It only writes `.checkdocket.yml`; read it before using `--execute`.
+
+### Pick what fits
+
+| You want | Use |
+| --- | --- |
+| Keep Claude Code or Codex honest | `checkdocket init --agent claude` (or `codex`): [docs/agents.md](docs/agents.md) |
+| Gate pull requests | `uses: 0nNyx-code/checkdocket@main`: [docs/github-action.md](docs/github-action.md) |
+| A summary to paste into a pull request | `checkdocket report --format pr` |
+| A page to share or archive | `checkdocket report --format html > receipt.html` |
+| Scripts | `verify --format json`, `status --format json`, [exit codes](#verdicts-and-exit-codes) |
+
+<p align="center"><img src="assets/receipt-html.png" alt="The same receipt as a self-contained HTML page" width="620"></p>
+
+The green picture is a fingerprint of the diff, drawn the way OpenSSH draws key fingerprints. Two receipts with the same picture describe the same change. It identifies; it does not sign.
+
+> **Status:** early alpha. The npm package is not published; install from source as above. Video of 0.2.0, before the terminal card existed: [25.6 s launch film](https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4), [GIF](assets/demo.gif).
 
 ## What it is not
 
@@ -34,10 +77,12 @@ checkdocket verify --execute
   ├─ git/inspect ─── base, merge base, head, change manifest (diffSha256)
   ├─ config/load ─── .checkdocket.yml → JSON Schema → path checks
   ├─ policy/evaluate ─ changed-path rules → findings
+  ├─ policy/testIntegrity ─ deleted, skipped or gutted tests → findings
   ├─ checks/schedule ─ one at a time → executor/run
   │     │                (Linux: subreaper supervisor → fexecve, no shell fallback;
   │     │                 else: process-group + /proc tracker fallback)
-  │     └─ each check: spawn with shell:false, env allowlist, time/output limits
+  │     ├─ each check: spawn with shell:false, env allowlist, time/output limits
+  │     └─ evidence/testCounts ─ did any test run?
   ├─ git/inspect ─── did the subject change during the run?
   ├─ receipts/verdict ─ pure function of check statuses + findings
   ├─ receipts/validate ─ schema + verdict-consistency check
@@ -46,9 +91,9 @@ checkdocket verify --execute
 
 The core does not depend on the CLI, so a CI integration can call `verify()` directly. Details: [docs/architecture.md](docs/architecture.md).
 
-## Install from source
+## Install details
 
-Needs **Node.js 22+**, **Git**, and **Linux** (macOS is untested; Windows is unsupported for the native supervisor; the CLI itself is cross-platform but untested there).
+macOS is untested. Windows is unsupported for the native supervisor; the CLI itself is untested there.
 
 ```bash
 git clone https://github.com/0nNyx-code/checkdocket.git checkdocket
@@ -70,29 +115,35 @@ The npm tarball ships the compiled CLI (`dist/`), schemas, and the C source for 
 
 Verified end-to-end: pack → install the tarball into a fresh prefix on npm 10.9.11 / 11.21.3 / 12.2.2 → `checkdocket --version` → a real `verify --execute` run, with and without a compiler on `PATH`.
 
-## Quick start
-
-In the Git repository you want to verify:
+## Everyday commands
 
 ```bash
-checkdocket init                    # writes .checkdocket.yml
+checkdocket init                    # detects the project, writes .checkdocket.yml
 checkdocket config validate         # parses only, runs nothing
 git add .checkdocket.yml
 checkdocket verify                  # inspects the change, runs nothing: INCOMPLETE
 checkdocket verify --execute        # runs the configured checks
-checkdocket report                  # renders the latest receipt
+checkdocket status                  # FRESH, STALE, NONE or ALTERED
+checkdocket report                  # full report of the latest receipt (Markdown)
 ```
 
 `verify` compares the merge base of `origin/main` (change with `--base <ref>`) and `HEAD`, plus staged, unstaged, and untracked files. Receipts go to `.checkdocket/runs/`, which ignores itself in Git.
 
+In a terminal, `verify` and `status` draw the card. Piped, they print plain lines, so scripts keep working; `--format card|plain|json` decides explicitly. `NO_COLOR` and `FORCE_COLOR` are honoured, and a non-UTF-8 locale gets plain ASCII.
+
+`status` compares file contents, so committing the change you verified keeps the receipt `FRESH`; editing one byte makes it `STALE`.
+
 Add generated files (`coverage/`, `__pycache__/`, build output) to `.gitignore`. If checks change the set of files being verified, the result is `INCOMPLETE`.
 
-### Real output (disposable demo repo)
+### Plain output (disposable demo repo)
 
 ```text
 $ checkdocket init
 Created .checkdocket.yml
+  unit-tests: npm run test   (from package.json "test")
+  compared with: origin/main
 Review it before using --execute.
+Next: checkdocket verify --execute
 
 $ checkdocket config validate
 Valid: .checkdocket.yml
@@ -113,8 +164,8 @@ $ checkdocket report
 0 of 1 configured checks passed.
 A verdict is about these checks only. It is not a claim that the change is correct or secure.
 
-| Status | Check        | Required | Command             | Exit | Duration | Reason        |
-| FAIL   | `unit-tests` | yes      | `["node","--test"]` | 1    | 206 ms   | `exit code 1` |
+| Status | Check        | Required | Command             | Exit | Tests            | Duration | Reason        |
+| FAIL   | `unit-tests` | yes      | `["node","--test"]` | 1    | 1 test, 1 failed | 206 ms   | `exit code 1` |
 ```
 
 ## Configuration
@@ -137,10 +188,12 @@ verification:
       required: true
       timeoutSeconds: 300     # max 3600
       passEnv: []             # extra environment variables to hand to this check
+      allowNoTests: false     # true: a run of zero tests is fine for this check
 changePolicy:
   sensitivePathPatterns: ["**/.env", "**/.env.*", "**/*.pem", "**/*.key"]
   exceptions: ["**/.env.example"]
   onSensitive: fail           # or: warn
+  onTestWeakening: warn       # deleted, skipped or gutted tests; or: fail, off
 ```
 
 Unknown fields are errors. Schema: [schemas/config.v1.schema.json](schemas/config.v1.schema.json). Working examples: [examples/node-fixture](examples/node-fixture), [examples/python-fixture](examples/python-fixture).
@@ -151,7 +204,7 @@ Unknown fields are errors. Schema: [schemas/config.v1.schema.json](schemas/confi
 checkdocket verify --base origin/main --config-from base --execute
 ```
 
-This pins the *config*, not the test files or scripts it calls.
+This pins the *config*, not the test files or scripts it calls; `tests.*` findings point at changes to those.
 
 ### Execution contract
 
@@ -170,11 +223,11 @@ Checks receive only `PATH`, `LANG`, `LC_ALL`, `LC_CTYPE`, `TZ`, `TERM`, `CI`, `N
 | `PASS` | 0 | Every required check ran and passed, and no policy rule failed |
 | `FAIL` | 1 | A required check failed or timed out, or a policy rule failed |
 | (usage) | 2 | Bad arguments, config, base ref, or receipt; no verdict |
-| `INCOMPLETE` | 3 | Required evidence is missing: not executed, skipped, could not start, tree changed, no required check |
+| `INCOMPLETE` | 3 | Required evidence is missing: not executed, skipped, could not start, no test ran, tree changed, no required check |
 | `BLOCKED` | 4 | A safety boundary stopped a required check |
 | `ERROR` | 5 | The verifier could not produce a trustworthy result |
 
-Precedence is `ERROR` > `FAIL` > `BLOCKED` > `INCOMPLETE` > `PASS`. `report` exits 0 when it renders a receipt, whatever the verdict in it, so gate CI on `verify`.
+Precedence is `ERROR` > `FAIL` > `BLOCKED` > `INCOMPLETE` > `PASS`. `status` exits with the code of the verdict while the receipt is fresh, 3 when it is stale or missing, and 5 when the file was altered. `report` exits 0 when it renders a receipt, whatever the verdict in it, so gate CI on `verify`.
 
 ## Receipts
 
@@ -211,7 +264,7 @@ Receipts are validated against [schemas/verification-receipt.v1.schema.json](sch
 - **Executable validation is not atomic with execution.** Under supervision the race is closed; in unsupervised fallback mode a file replaced in the validation-to-spawn window could in principle reach the `execvp` shell fallback (residual R1-2, documented).
 - **Signals:** SIGINT/SIGTERM/SIGHUP/SIGQUIT are handled gracefully (receipt written, exit 3, the finding names the signal). SIGKILL is uncatchable: no receipt is written, and the supervisor backstop still terminates the check at its timeout. No guarantee is made for other signals.
 - **Under supervision** a command that was signalled and one that voluntarily exited with 128+N share a single exit-code channel and decode identically (e.g. `exit 137` reads as SIGKILL); unsupervised mode distinguishes them. See [docs/receipt-format.md](docs/receipt-format.md).
-- **No GitHub Action or agent adapters yet:** see [ROADMAP.md](ROADMAP.md).
+- **Test counts and weakened-test findings are pattern matching.** Unknown runners are not judged, and a determined edit can avoid the patterns. See [what it cannot tell you](docs/real-world-problems.md#what-it-still-cannot-tell-you).
 - **No security certification is claimed.** The project has had independent reviews (phases 3.3, 3.4, 3.6); findings and their remediation status are documented in [docs/security-findings.md](docs/security-findings.md) and the phase reports. Unresolved findings stay listed.
 
 Details: [docs/threat-model.md](docs/threat-model.md) and [docs/trust-boundary.md](docs/trust-boundary.md).
@@ -226,6 +279,9 @@ Common errors, what they mean, and how to fix them: [docs/TROUBLESHOOTING.md](do
 | --- | --- |
 | [README.md](README.md) | This file: overview, install, quick start, configuration, limitations |
 | [AGENTS.md](AGENTS.md) | Guide for AI coding agents: commands, layout, invariants, gotchas |
+| [docs/real-world-problems.md](docs/real-world-problems.md) | The reported problems behind each feature, with sources |
+| [docs/agents.md](docs/agents.md) | Stop hook for Claude Code and Codex |
+| [docs/github-action.md](docs/github-action.md) | Gating pull requests |
 | [docs/architecture.md](docs/architecture.md) | Internal design, flow, decisions |
 | [docs/trust-boundary.md](docs/trust-boundary.md) | What `--execute` means; what is and is not enforced |
 | [docs/threat-model.md](docs/threat-model.md) | Threats, mitigations, residuals |
@@ -243,7 +299,7 @@ Common errors, what they mean, and how to fix them: [docs/TROUBLESHOOTING.md](do
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md). The short version: `npm run check` must pass (lint, typecheck, build, 119+ tests on Node 22/24/26); behavior changes need a failing test first; nothing may turn missing evidence into `PASS`; documentation must match the implementation; no shell execution, network calls, or telemetry.
+See [CONTRIBUTING.md](CONTRIBUTING.md). The short version: `npm run check` must pass (lint, typecheck, build, 170+ tests on Node 22/24/26); behavior changes need a failing test first; nothing may turn missing evidence into `PASS`; documentation must match the implementation; no shell execution, network calls, or telemetry.
 
 ## License
 
