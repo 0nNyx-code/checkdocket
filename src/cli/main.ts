@@ -2,7 +2,7 @@
 import { existsSync } from "node:fs";
 import { join, relative } from "node:path";
 import { parseArgs } from "node:util";
-import { AGENTS, installHook, isAgent } from "../commands/agents.js";
+import { AGENTS, installHook, installSkill, isAgent } from "../commands/agents.js";
 import { stopHook } from "../commands/hook.js";
 import { configValidate, init, loadReceipt } from "../commands/index.js";
 import { type Freshness, freshness } from "../core/freshness.js";
@@ -165,6 +165,8 @@ async function main(argv: string[]): Promise<number> {
         `${added ? "Added the" : "Already there:"} ${label} stop hook in ${path}\n${note ? `${note}\n` : ""}`,
       );
     }
+    const skill = agent === "claude" ? installSkill(root) : null;
+    if (skill) process.stdout.write(`Added the skill in ${skill}\n`);
     process.stdout.write("Next: checkdocket verify --execute\n");
     return 0;
   }

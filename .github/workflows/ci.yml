@@ -39,6 +39,35 @@ jobs:
       - run: npm ci --ignore-scripts
       - run: npm run check
 
+  everywhere:
+    name: smoke (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: npm ci
+      - name: Real verify with an npm test script
+        shell: bash
+        run: |
+          cli="$PWD/dist/src/cli/main.js"
+          mkdir "$RUNNER_TEMP/t" && cd "$RUNNER_TEMP/t"
+          git init -q -b main
+          echo '{"scripts":{"test":"node --test"}}' > package.json
+          echo "require('node:test')('ok', () => {})" > a.test.js
+          git add -A && git -c user.name=ci -c user.email=ci@example.invalid commit -qm base
+          git update-ref refs/remotes/origin/main HEAD
+          node "$cli" init
+          node "$cli" verify --execute --format plain
+
   packaging:
     # Real distribution validation (the phase-3.4 review found dry-run-only
     # packaging claims insufficient): pack the tarball, install it into a fresh
