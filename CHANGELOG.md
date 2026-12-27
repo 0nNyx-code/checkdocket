@@ -28,6 +28,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **A required check that exits 0 but ran no tests, or whose output reports
   failures, now makes the verdict `INCOMPLETE` instead of `PASS`.** Set
   `allowNoTests: true` on a check where zero tests is fine.
+- Redesigned the desktop terminal receipt card (bold verdict stamp, progress
+  bar, aligned checks, one-line findings, side-by-side diff fingerprint and
+  metadata) and the self-contained HTML receipt (summary header, progress bar,
+  finding cards). Wide terminals now also surface unpushed commits.
+- `init` prints the created config path relative to the repository.
+- README rewritten for a shorter, visual desktop read with new screenshots:
+  `assets/howto-workflow.png` (three-step workflow), refreshed
+  `assets/terminal-card.png` and `assets/receipt-html.png`.
 - `init` detects the project's commands and base branch instead of writing a
   fixed npm example.
 - The Markdown report has a "Tests" column.

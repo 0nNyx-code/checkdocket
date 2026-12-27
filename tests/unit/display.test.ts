@@ -93,6 +93,22 @@ test("colour carries no information of its own", () => {
   assert.equal(colored.replace(/\x1b\[[\d;]*m/g, ""), renderCard(receipt(), PLAIN));
   assert.match(renderCard(receipt(), PLAIN), /PASS {2}1 of 1 required checks passed\./);
   assert.match(renderCard(receipt(), PLAIN), /41 tests, 1 skipped/);
+  assert.match(renderCard(receipt(), PLAIN), /1\/1 checks/);
+});
+
+test("desktop card never shows a stale PASS and surfaces unpushed commits", () => {
+  const stale: Freshness = {
+    state: "STALE",
+    receipt: receipt(),
+    changedSince: ["src/cart.js"],
+    headMoved: false,
+    detail: "1 file changed since the checks ran.",
+  };
+  const out = renderCard(receipt(), PLAIN, stale);
+  assert.match(out, /S T A L E/);
+  assert.doesNotMatch(out, /P A S S/);
+  assert.match(out, /src\/cart\.js/);
+  assert.match(renderCard(receipt(), PLAIN, undefined, 2), /2 commit\(s\) not pushed/);
 });
 
 test("text from the change cannot drive the terminal or the page", () => {

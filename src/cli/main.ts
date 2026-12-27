@@ -137,10 +137,12 @@ async function main(argv: string[]): Promise<number> {
 
   const columns = process.stdout.columns ?? 80;
   // The full card needs 72 columns; phones get the stamp view.
-  const draw = (r: Receipt, format: string, fresh?: Freshness) =>
-    format === "mini" || columns < 74
-      ? renderMini(r, style, columns, fresh, unpushed(cwd))
-      : renderCard(r, style, fresh);
+  const draw = (r: Receipt, format: string, fresh?: Freshness) => {
+    const ahead = unpushed(cwd);
+    return format === "mini" || columns < 74
+      ? renderMini(r, style, columns, fresh, ahead)
+      : renderCard(r, style, fresh, ahead);
+  };
 
   if (command === "init") {
     const { agent } = values;
@@ -151,7 +153,7 @@ async function main(argv: string[]): Promise<number> {
     const root = await repositoryRoot(cwd);
     if (!agent || values.force || !existsSync(join(root, CONFIG_NAME))) {
       const { path, base, checks } = await init(cwd, values.force ?? false);
-      process.stdout.write(`Created ${path}\n`);
+      process.stdout.write(`Created ${relative(cwd, path) || CONFIG_NAME}\n`);
       for (const c of checks) {
         process.stdout.write(`  ${c.id}: ${[c.executable, ...c.args].join(" ")}   (from ${c.from})\n`);
       }
