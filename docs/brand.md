@@ -47,10 +47,11 @@ meaning).
 
 - Background Slate 900; 12 px emerald rule along the bottom edge.
 - Mark at `translate(120,160) scale(0.62)` (≈318 px).
-- Wordmark baseline y=300, x=480; tagline (34 px) and status line (26 px,
-  muted) below it. Tagline: "Turn a software change into a reviewable
-  verification receipt". Status line: "Early alpha · no sandbox · receipts,
-  not promises" — keep it truthful; update it if the project's status changes.
+- Wordmark baseline y=300, x=480; tagline (34 px, wrapped on two lines so it
+  stays inside the 1280 px canvas) and status line (26 px, muted) below it.
+  Tagline: "Turn a software change into a reviewable verification receipt".
+  Status line: "Early alpha · no sandbox · receipts, not promises" — keep it
+  truthful; update it if the project's status changes.
 
 ## Usage rules
 
@@ -69,4 +70,5 @@ python3 scripts/make-brand-assets.py   # needs Pillow; writes assets/*.png
 
 GitHub's social-preview upload accepts PNG/JPG only — upload
 `assets/social-preview.png` in the repository's Settings → General → Social
-preview (owner action; see docs/OPEN_SOURCE_READINESS_REPORT.md).
+preview (one-time owner upload; the asset is generated at 1280×640 and no text
+may clip at the right edge).

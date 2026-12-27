@@ -1,6 +1,6 @@
 {
   "name": "checkdocket",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "Turn a software change into a reviewable verification receipt",
   "repository": {
     "type": "git",

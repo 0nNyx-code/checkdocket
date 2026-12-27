@@ -7,6 +7,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-27
+
 ### Added
 
 - `checkdocket status`: tells whether the latest receipt still describes the
@@ -35,7 +37,18 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - `init` prints the created config path relative to the repository.
 - README rewritten for a shorter, visual desktop read with new screenshots:
   `assets/howto-workflow.png` (three-step workflow), refreshed
-  `assets/terminal-card.png` and `assets/receipt-html.png`.
+  `assets/terminal-card.png` and `assets/receipt-html.png`; adds a compact
+  "How it works" flow, and points the optional release-tarball install at
+  v0.3.0.
+- Release workflow gates `npm publish` on the `NPM_PUBLISH` repository
+  variable (default off) instead of the removed `private` flag, so tagged
+  releases stay green until npm Trusted Publishing is configured.
+- Fixed the social preview asset (the tagline wraps on two lines instead of
+  clipping at the 1280 px edge); filled in CITATION authors/version/date and
+  corrected stale documentation references.
+- Replaced the README hero GIF (formerly a 4.7 MB motion graphic) with an
+  11 s recording of the real terminal flow — `init` → `verify --execute` PASS
+  → edit → `status` STALE — 700×610, 168 KB.
 - `init` detects the project's commands and base branch instead of writing a
   fixed npm example.
 - The Markdown report has a "Tests" column.
@@ -145,6 +158,7 @@ R3-1/D1), and the Phase 3.1–3.3 work that preceded it.
   node-fixture and python-fixture examples; 52 tests; Apache-2.0 license;
   contributor documentation and CI workflow.
 
-[Unreleased]: https://github.com/0nNyx-code/checkdocket/compare/v0.2.0...HEAD
+[Unreleased]: https://github.com/0nNyx-code/checkdocket/compare/v0.3.0...HEAD
+[0.3.0]: https://github.com/0nNyx-code/checkdocket/releases/tag/v0.3.0
 [0.2.0]: https://github.com/0nNyx-code/checkdocket/releases/tag/v0.2.0
-[0.1.0]: https://github.com/0nNyx-code/checkdocket/releases/tag/v0.1.0
+[0.1.0]: https://github.com/0nNyx-code/checkdocket/commit/ac47cfde38e1420dbffb8bf7cd6f5f41ed12aafa

@@ -71,8 +71,8 @@ with an `executable` and `args`. A new built-in policy rule goes in
 - Supervisor/cache changes: run the cache-security suite and, when touching
   execution, the adversarial probe suite:
   `NODEBIN=$(command -v node) python3 tests/adversarial/probe.py`.
-- CI workflows: validate with `actionlint` before pushing
-  (`docs/OPEN_SOURCE_READINESS_REPORT.md` records how it was run).
+- CI workflows: validate with `actionlint` before pushing; every action must
+  stay pinned to a full commit SHA (compare with `.github/workflows/ci.yml`).
 
 ## Pull requests
 
@@ -84,11 +84,13 @@ reasoning in the template's section for it.
 ## Releases (maintainers)
 
 Releases are tag-driven (`v*`) via `.github/workflows/release.yml`: build →
-checksums → GitHub release → npm Trusted Publishing with provenance. npm
-publishing is **disabled** until the owner removes `private: true` and
-configures the npm trusted publisher (see the workflow header and
-`docs/OPEN_SOURCE_READINESS_REPORT.md`). Update `CHANGELOG.md` and the version
-in `package.json` in the release commit; do not backdate or invent entries.
+checksums → GitHub release → (optional) npm Trusted Publishing with provenance.
+npm publishing is **gated** on the repository variable `NPM_PUBLISH=true`
+(Settings → Variables → Actions), and only after the npm trusted publisher is
+configured for this repository + workflow — otherwise leave the variable unset
+and the release still ships a green tarball + checksums. Update `CHANGELOG.md`
+and the version in `package.json` in the release commit; do not backdate or
+invent entries.
 
 ## Community files
 

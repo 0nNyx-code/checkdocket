@@ -21,11 +21,9 @@ keywords:
   - testing
   - audit
   - supply-chain
-date-released: "2026-12-22"
-# authors:
-#   # Add real authors/contributors here only when the owner provides them.
-#   # - family-names: Example
-#   #   given-names: Name
-#   #   or:
-#   # - alias-names: CheckDocket contributors
-version: 0.2.0
+date-released: "2026-12-27"
+authors:
+  - family-names: GosGila
+    given-names: 0nNyx
+    alias: 0nNyx-code
+version: 0.3.0

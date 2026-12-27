@@ -17,13 +17,13 @@
 </p>
 
 <p align="center">
-  <sub><a href="#three-steps">Three steps</a> · <a href="#what-it-catches">What it catches</a> · <a href="#receipts">Receipts</a> · <a href="#pick-your-workflow">Workflows</a> · <a href="#cli--verdicts">CLI</a> · <a href="#platform--security">Security</a> · <a href="#documentation">Docs</a></sub>
+  <sub><a href="#three-steps">Three steps</a> · <a href="#what-it-catches">What it catches</a> · <a href="#how-it-works">How it works</a> · <a href="#receipts">Receipts</a> · <a href="#pick-your-workflow">Workflows</a> · <a href="#cli--verdicts">CLI</a> · <a href="#platform--security">Security</a> · <a href="#documentation">Docs</a></sub>
 </p>
 
 <p align="center">
-  <img src="assets/demo.gif" alt="checkdocket overview animation — diff inspection, policy checks, and verification receipts" width="680">
+  <img src="assets/demo.gif" alt="Terminal demo: checkdocket init, verify --execute writes a PASS receipt, then editing one file turns status to STALE" width="680">
   <br>
-  <sub>▶ <a href="https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4">25.6 s launch film</a> · early alpha 0.2.x</sub>
+  <sub>▶ <a href="https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-launch.mp4">25.6 s launch film</a> · early alpha 0.3.x · npm package not published yet</sub>
 </p>
 
 ---
@@ -51,7 +51,7 @@ checkdocket status                       # later: does that receipt still match 
 
 ```bash
 node /path/to/checkdocket/dist/src/cli/main.js --version
-npm install -g https://github.com/0nNyx-code/checkdocket/releases/download/v0.2.0/checkdocket-0.2.0.tgz
+npm install -g https://github.com/0nNyx-code/checkdocket/releases/download/v0.3.0/checkdocket-0.3.0.tgz
 ```
 
 On Linux hosts with `cc`/`gcc`/`clang`, the native subreaper supervisor compiles on first run into `~/.cache/checkdocket/` (`CHECKDOCKET_CACHE_DIR` overrides). Hosts without a C compiler degrade honestly to process-group cleanup and say so in the receipt.
@@ -78,6 +78,26 @@ Each rule comes from documented real-world incidents — sources and reproductio
 
 > [!IMPORTANT]
 > **What it is not:** proof that a change is correct or safe to merge, a sandbox, a test runner, a static analyser, or a hosted service. With `--execute`, your configured commands run with your permissions. Comparison with similar tools: **[docs/competitive-landscape.md](docs/competitive-landscape.md)**.
+
+---
+
+## How it works
+
+```mermaid
+flowchart LR
+    subgraph S1["1 · inspect the change"]
+        A["git diff<br/>base · merge base · head · diffSha256"] --> B["policy scan<br/>tests.* · deps.added · sensitive paths"]
+    end
+    subgraph S2["2 · run your checks"]
+        C["configured commands<br/>shell:false · env allowlist · subreaper"] --> D["evidence<br/>exit status · test counts · tree drift"]
+    end
+    subgraph S3["3 · receipt"]
+        E["schema + pure verdict<br/>PASS · FAIL · BLOCKED · INCOMPLETE · ERROR"] --> F["surfaces<br/>card · mini · pr · html · json"]
+    end
+    S1 --> S2 --> S3
+```
+
+Nothing runs without `--execute`; the core never touches the network or an AI model, and the verdict is a pure function of check statuses plus findings. Internals: **[docs/architecture.md](docs/architecture.md)**.
 
 ---
 

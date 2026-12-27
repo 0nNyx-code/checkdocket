@@ -208,7 +208,7 @@ Common errors, what they mean, and how to fix them: [docs/TROUBLESHOOTING.md](TR
 
 | Document | Purpose |
 | --- | --- |
-| [README.md](../README.md) | This file: overview, install, quick start, configuration, limitations |
+| [README.md](../README.md) | Project overview: three steps, receipts, workflows, CLI summary |
 | [AGENTS.md](../AGENTS.md) | Guide for AI coding agents: commands, layout, invariants, gotchas |
 | [docs/real-world-problems.md](real-world-problems.md) | The reported problems behind each feature, with sources |
 | [docs/agents.md](agents.md) | Stop hook for Claude Code and Codex |

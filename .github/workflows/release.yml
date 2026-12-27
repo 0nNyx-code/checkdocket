@@ -3,21 +3,19 @@
 # Publishing (OIDC) with provenance.
 #
 # SAFETY / OWNER NOTES
-# - Publishing is DISABLED until the owner:
-#     1. removes `"private": true` from package.json, and
-#     2. configures npm Trusted Publishing for this repository + workflow
-#        (npmjs.com → package settings → Trusted Publisher: GitHub Actions,
-#        this org/repo, this workflow filename, tag environment if used).
-#   Until then the publish step is skipped on a tag with a prominent
-#   ::warning:: annotation; the GitHub release (tarball + checksums + notes)
-#   is still created. Once private:true is removed, publish runs and fails
-#   loudly if Trusted Publishing is not configured — the correct signal,
-#   not a silent skip.
+# - npm publishing is gated on a repository variable set in
+#   Settings → Variables → Actions:  NPM_PUBLISH=true
+#   Until that variable is set, the publish step is skipped on a tag with a
+#   prominent ::warning:: annotation; the GitHub release (tarball + checksums
+#   + notes) is still created. Before enabling it, configure npm Trusted
+#   Publishing for this repository + workflow (npmjs.com → package settings →
+#   Trusted Publisher: GitHub Actions, this org/repo, this workflow filename).
+#   With NPM_PUBLISH=true the publish step runs and fails loudly if Trusted
+#   Publishing is not configured — the correct signal, not a silent skip.
 # - `workflow_dispatch` defaults to dry_run=true: it builds, tests, packs,
 #   checksums and smoke-tests WITHOUT creating a release or publishing. Use it
-#   to validate the release path safely. This workflow was validated that way
-#   (see docs/OPEN_SOURCE_READINESS_REPORT.md); the publish step itself cannot
-#   be exercised without an npm account and is intentionally not faked.
+#   to validate the release path safely. The publish step itself cannot be
+#   exercised without an npm account and is intentionally not faked.
 # - No long-lived npm credentials are used: npm auth is OIDC (id-token: write)
 #   via Trusted Publishing. The GitHub release uses the built-in GITHUB_TOKEN
 #   with contents: write. Nothing else needs secrets.
@@ -142,16 +140,18 @@ jobs:
           } > release/release-notes.md
           test -s release/release-notes.md
 
-      - name: Check npm publish gating (private flag)
+      - name: Check npm publish gating
         if: startsWith(github.ref, 'refs/tags/') && env.DRY_RUN != 'true'
         id: publish_gate
+        env:
+          NPM_PUBLISH: ${{ vars.NPM_PUBLISH }}
         run: |
           set -euo pipefail
-          if node -e "process.exit(require('./package.json').private ? 1 : 0)"; then
+          if [ "${NPM_PUBLISH:-false}" = "true" ] && node -e "process.exit(require('./package.json').private ? 1 : 0)"; then
             echo "publish=true" >> "$GITHUB_OUTPUT"
           else
             echo "publish=false" >> "$GITHUB_OUTPUT"
-            echo "::warning::npm publish skipped: package.json is private:true. To enable: remove \"private\": true and configure npm Trusted Publishing for this repo + workflow (see header notes)."
+            echo "::warning::npm publish skipped: set the NPM_PUBLISH repository variable to true after configuring npm Trusted Publishing for this repository + workflow (see header notes)."
           fi
 
       - name: npm publish (Trusted Publishing, OIDC, provenance)

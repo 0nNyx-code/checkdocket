@@ -1,6 +1,6 @@
 # Support
 
-checkdocket is early-alpha software (0.2.x) and is not published to any package
+checkdocket is early-alpha software (0.3.x) and is not published to any package
 registry yet. Support is best-effort from the maintainers; there is no paid
 support channel and no response-time guarantee.
 

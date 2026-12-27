@@ -72,15 +72,13 @@ def make_social_preview() -> None:
     # subtle accent rule
     d.rectangle([0, H - 12, W, H], fill=EMERALD)
     draw_mark(d, 120, 160, 0.62)  # 512 * 0.62 ≈ 318 px mark
-    d.text((480, 210), "checkdocket", font=font(FONT_BOLD, 96), fill=WHITE)
+    d.text((480, 205), "checkdocket", font=font(FONT_BOLD, 96), fill=WHITE)
+    # Tagline is wrapped on purpose: one line at 34 px is ~1030 px wide and
+    # clips at the right edge of the 1280 px canvas.
+    d.text((484, 330), "Turn a software change into a", font=font(FONT_REG, 34), fill=MUTED)
+    d.text((484, 374), "reviewable verification receipt", font=font(FONT_REG, 34), fill=MUTED)
     d.text(
-        (484, 340),
-        "Turn a software change into a reviewable verification receipt",
-        font=font(FONT_REG, 34),
-        fill=MUTED,
-    )
-    d.text(
-        (484, 400),
+        (484, 436),
         "Early alpha · no sandbox · receipts, not promises",
         font=font(FONT_REG, 26),
         fill=MUTED,
